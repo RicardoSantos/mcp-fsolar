@@ -174,6 +174,15 @@ test("computeAlerts — no stale_data when dataTime is recent", () => {
   assert.ok(!alerts.some((a) => a.code === "stale_data"));
 });
 
+test("computeAlerts — reportSeenAt (server clock) wins over dataTime in another time zone", () => {
+  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  // dataTime one hour ahead (plant zone UTC+1 read as local) would hide staleness.
+  const stale = makeBat({ dataTime: localTimeString(-60), reportSeenAt: ago(35) });
+  assert.ok(computeAlerts([stale], { SN1: makeHealth() }).some((a) => a.code === "stale_data"));
+  const fresh = makeBat({ dataTime: localTimeString(120), reportSeenAt: ago(2) });
+  assert.ok(!computeAlerts([fresh], { SN1: makeHealth() }).some((a) => a.code === "stale_data"));
+});
+
 // ── computeAlerts — ordering ──────────────────────────────────────────────────
 
 test("computeAlerts — crits come before warns come before infos", () => {

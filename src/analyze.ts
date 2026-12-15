@@ -75,8 +75,11 @@ export function computeAlerts(
         message: `Cumulative under-voltage events: ${bat.batUnderVoltageCount}` });
     }
 
-    if (bat.dataTime) {
-      const staleMin = (Date.now() - new Date(bat.dataTime.replace(" ", "T")).getTime()) / 60_000;
+    // Prefer reportSeenAt (server clock): dataTime is in the plant's time zone, and
+    // reading it as local time shifts staleness by the zone difference.
+    const reportedAt = bat.reportSeenAt ?? (bat.dataTime ? bat.dataTime.replace(" ", "T") : null);
+    if (reportedAt) {
+      const staleMin = (Date.now() - new Date(reportedAt).getTime()) / 60_000;
       if (staleMin > ALERT_STALE_MIN) {
         alerts.push({ severity: AlertSeverity.WARN, battery: bat.alias, code: "stale_data",
           message: `Last BMS report: ${Math.round(staleMin)} min ago` });

@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- `Battery.reportSeenAt` (optional): ISO time, by this server's clock, at which the battery's current `dataTime` was first seen. `FelicityClient` sets it; it stays put while the battery keeps sending the same report.
+
+### Fixed
+- `stale_data` alert and webhook: `dataTime` is in the Felicity plant's time zone, but it was read as the server's local time. With a plant one hour ahead of the server, a battery that had stopped reporting was only flagged after ~90 min instead of 30. Staleness now uses `reportSeenAt` when present, and falls back to `dataTime` otherwise (unchanged for hand-built `Battery` objects).
+
 ## [1.4.0] — 2026-12-15
 
 ### Added

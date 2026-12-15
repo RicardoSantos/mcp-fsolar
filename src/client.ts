@@ -56,6 +56,7 @@ export class FelicityClient {
   private _tokenExpiry:        number            = 0;
   private _snapshotStore:      BatterySnapshotStore;
   private _dailySnapshotStore: DailySnapshotStore;
+  private _reportSeen = new Map<string, { dataTime: string; at: string }>();
 
   constructor({ user, pass, cache, ttl = 30, snapshotStore, dailySnapshotStore, apiHost, _fetch = felicityRequest }: FelicityClientOptions) {
     this._user               = user;
@@ -147,10 +148,22 @@ export class FelicityClient {
 
     const batteries = await this._fetchAll();
     const fetchedAt = new Date().toISOString();
+    this._stampReportSeen(batteries, fetchedAt);
     await this._cache.set(CACHE_KEY, { batteries, fetchedAt }, this._ttl);
     this._snapshotStore.maybeAdd(batteries);
     this._dailySnapshotStore.maybeAdd(batteries, this._snapshotStore.getSnapshots());
     return { batteries, fetchedAt, fromCache: false, trend: this._snapshotStore.getAllTrends(batteries) };
+  }
+
+  // Records when each battery's report time last changed, by this server's clock.
+  // After a restart every battery counts as just reported.
+  private _stampReportSeen(batteries: Battery[], now: string): void {
+    for (const bat of batteries) {
+      if (bat.dataTime == null) continue;
+      const prev = this._reportSeen.get(bat.sn);
+      if (!prev || prev.dataTime !== bat.dataTime) this._reportSeen.set(bat.sn, { dataTime: bat.dataTime, at: now });
+      bat.reportSeenAt = this._reportSeen.get(bat.sn)!.at;
+    }
   }
 
   async getBattery(id: string): Promise<BatteryResult> {

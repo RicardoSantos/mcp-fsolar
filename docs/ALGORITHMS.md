@@ -458,7 +458,7 @@ The HTTP payload is the same `SnapshotPayload` structure, JSON-serialised.
 | `health` | `Record<sn, BatteryHealth>` | Computed health metrics for each battery |
 | `ts` | `string` | ISO timestamp of when the event was emitted |
 
-Check `batteries[n].dataTime` (the Felicity API's own timestamp) to detect stale data — `ts` reflects emission time, not fetch time.
+Check `batteries[n].reportSeenAt` (server clock: when the current report was first seen) to detect stale data — `ts` reflects emission time, not fetch time. `dataTime` is the Felicity API's own timestamp, in the plant's time zone, so do not compare it with the local clock.
 
 ### Intended use: telemetry persistence
 

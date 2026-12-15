@@ -61,6 +61,12 @@ export interface Battery {
   capacityAh:           number;
   ratedEnergyKwh:       number | null;
   dataTime:             string | null;
+  /**
+   * ISO time (this server's clock) at which the current `dataTime` was first seen.
+   * `dataTime` is in the Felicity plant's time zone, so it cannot be compared with
+   * the clock; this can. Set by FelicityClient; absent on hand-built objects.
+   */
+  reportSeenAt?:        string | null;
   reportFreqSec:        number | null;
   wifiSignal:           number;
   bmsState:             number | null;

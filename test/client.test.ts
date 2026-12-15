@@ -83,6 +83,24 @@ test("getBatteries includes fetchedAt timestamp", async () => {
   assert.ok(!isNaN(Date.parse(fetchedAt)));
 });
 
+test("getBatteries stamps reportSeenAt and keeps it while dataTime does not change", async () => {
+  let dataTime = "2026-06-30 12:00:00";
+  const client = new FelicityClient({
+    user: "u", pass: "p", ttl: 0,
+    _fetch: async (m, path) => path === "/device/get_device_snapshot"
+      ? { ...SNAP, data: { ...SNAP.data, dataTimeStr: dataTime } }
+      : routingMock()(m, path),
+  });
+  const first = (await client.getBatteries()).batteries[0].reportSeenAt;
+  assert.ok(first && !isNaN(Date.parse(first)));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await client.getBatteries()).batteries[0].reportSeenAt, first);
+  dataTime = "2026-06-30 12:05:00";
+  await new Promise((r) => setTimeout(r, 5));
+  const next = (await client.getBatteries()).batteries[0].reportSeenAt;
+  assert.ok(next && Date.parse(next) > Date.parse(first));
+});
+
 test("getBattery finds by alias (case-insensitive)", async () => {
   const { battery } = await makeClient().getBattery("bat1");
   assert.ok(battery);

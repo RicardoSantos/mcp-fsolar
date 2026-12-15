@@ -28,6 +28,7 @@ import { makeGetAllowedOrigin, makeCheckAuth,
 import { AppError }                              from "./src/errors";
 import { LFP_NOMINAL_CYCLES }                   from "./src/constants";
 import { findBattery, filterBatteries, intEnv, floatEnv } from "./src/helpers";
+import { resolveApiBaseUrl }                                from "./src/http";
 import type { BatterySnapshotStore, DailyEnergyStore } from "./src/store";
 import type { HookStore }                              from "./src/hooks";
 
@@ -850,6 +851,13 @@ export async function main(): Promise<void> {
     process.exit(1);
   }
 
+  let apiBaseUrl: string;
+  try { apiBaseUrl = resolveApiBaseUrl(process.env.FELICITY_API_HOST); }
+  catch (err) {
+    _defaultLogger.error((err as Error).message);
+    process.exit(1);
+  }
+
   const POLL_MS = intEnv("FELICITY_POLL_MS", 30000);
   const PORT    = intEnv("FELICITY_PORT",    3010);
 
@@ -867,6 +875,7 @@ export async function main(): Promise<void> {
     pass: process.env.FELICITY_PASS,
     cache,
     ttl:  POLL_MS / 1000,
+    apiHost: apiBaseUrl,
   });
 
   const { httpServer, mcp, setPollError, close } = createServer(client, serverOpts);
@@ -897,7 +906,7 @@ export async function main(): Promise<void> {
     process.on("SIGINT",  shutdown);
 
     httpServer.listen(PORT, () => {
-      _defaultLogger.info("server started", { port: PORT, poll_s: POLL_MS / 1000, version });
+      _defaultLogger.info("server started", { port: PORT, poll_s: POLL_MS / 1000, api: apiBaseUrl, version });
     });
   }
 }

@@ -17,6 +17,7 @@ import { constants }       from "node:http2";
 import { resolveSnapshotConfig } from "../src/store";
 import { makeCheckAuth, makeRateLimit, makeGetAllowedOrigin } from "../src/middleware";
 import { SNAPSHOT_MS_DEFAULT, DAILY_DAYS_DEFAULT } from "../src/constants";
+import { resolveApiBaseUrl, API_HOST } from "../src/http";
 
 const { HTTP_STATUS_UNAUTHORIZED, HTTP_STATUS_TOO_MANY_REQUESTS } = constants;
 
@@ -379,5 +380,51 @@ describe("makeGetAllowedOrigin", () => {
     const fn  = makeGetAllowedOrigin(null);
     const req = makeReq({ headers: { origin: "null" } });
     assert.equal(fn(req), null);
+  });
+});
+
+// ── resolveApiBaseUrl (FELICITY_API_HOST) ────────────────────────────────────
+
+describe("resolveApiBaseUrl", () => {
+  const DEFAULT = `https://${API_HOST}`;
+
+  test("unset / empty / whitespace falls back to the default host", () => {
+    assert.equal(resolveApiBaseUrl(undefined), DEFAULT);
+    assert.equal(resolveApiBaseUrl(null), DEFAULT);
+    assert.equal(resolveApiBaseUrl(""), DEFAULT);
+    assert.equal(resolveApiBaseUrl("   "), DEFAULT);
+  });
+
+  test("bare hostname becomes an https origin", () => {
+    assert.equal(resolveApiBaseUrl("shine-api-eu.example.com"), "https://shine-api-eu.example.com");
+    assert.equal(resolveApiBaseUrl("  api.example.com:8443  "), "https://api.example.com:8443");
+  });
+
+  test("https URL is accepted, trailing slash stripped", () => {
+    assert.equal(resolveApiBaseUrl("https://api.example.com/"), "https://api.example.com");
+    assert.equal(resolveApiBaseUrl("HTTPS://API.Example.com"), "https://api.example.com");
+  });
+
+  test("plain http is rejected", () => {
+    assert.throws(() => resolveApiBaseUrl("http://api.example.com"), /only https/);
+  });
+
+  test("other schemes are rejected", () => {
+    assert.throws(() => resolveApiBaseUrl("ftp://api.example.com"), /only https/);
+  });
+
+  test("embedded credentials are rejected", () => {
+    assert.throws(() => resolveApiBaseUrl("https://user:pw@api.example.com"), /credentials/);
+  });
+
+  test("paths, query strings and fragments are rejected", () => {
+    assert.throws(() => resolveApiBaseUrl("api.example.com/v1"), /host only/);
+    assert.throws(() => resolveApiBaseUrl("https://api.example.com?x=1"), /host only/);
+    assert.throws(() => resolveApiBaseUrl("https://api.example.com#frag"), /host only/);
+  });
+
+  test("garbage is rejected", () => {
+    assert.throws(() => resolveApiBaseUrl("https://"), /Invalid FELICITY_API_HOST/);
+    assert.throws(() => resolveApiBaseUrl("not a host"), /Invalid FELICITY_API_HOST/);
   });
 });

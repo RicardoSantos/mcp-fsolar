@@ -7,18 +7,49 @@ export const RSA_PUB = Buffer.from(
   "base64"
 ).toString();
 
+/** Default Felicity (Shine app) cloud API host — used when no override is configured. */
 export const API_HOST           = Buffer.from("c2hpbmUtYXBpLmZlbGljaXR5c29sYXIuY29t", "base64").toString();
 export const REQUEST_TIMEOUT_MS = 10_000;
 export const TOKEN_TTL_MS       = intEnv("FELICITY_TOKEN_TTL_H", 6) * 3_600_000;
 
+/**
+ * Normalises a Felicity API host override into an `https://host[:port]` base URL.
+ *
+ * Accepts a bare hostname (`shine-api-eu.felicitysolar.com`, optionally with `:port`)
+ * or an `https://` URL; a trailing `/` is tolerated. Unset / empty / whitespace-only
+ * falls back to {@link API_HOST}, mirroring `intEnv()`'s "unset" handling so a
+ * clobbered Docker/add-on env var can never produce `https:///userlogin`.
+ *
+ * Rejects plain `http://` (the login body carries the RSA-encrypted password and
+ * every later request a bearer token), embedded credentials, paths, query strings
+ * and fragments — anything else would silently change *where* credentials are sent.
+ */
+export function resolveApiBaseUrl(raw?: string | null): string {
+  const trimmed = raw?.trim() ?? "";
+  if (trimmed === "") return `https://${API_HOST}`;
+
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let url: URL;
+  try { url = new URL(candidate); }
+  catch { throw new Error(`Invalid FELICITY_API_HOST: "${trimmed}"`); }
+
+  if (url.protocol !== "https:")         throw new Error(`Invalid FELICITY_API_HOST: "${trimmed}" — only https is allowed`);
+  if (url.username || url.password)     throw new Error(`Invalid FELICITY_API_HOST: "${trimmed}" — credentials are not allowed`);
+  if ((url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) {
+    throw new Error(`Invalid FELICITY_API_HOST: "${trimmed}" — use a host only, without path or query`);
+  }
+  return url.origin;
+}
+
 export async function felicityRequest(
-  method:  string,
-  urlPath: string,
-  body?:   unknown,
-  token?:  string | null
+  method:   string,
+  urlPath:  string,
+  body?:    unknown,
+  token?:   string | null,
+  baseUrl:  string = resolveApiBaseUrl(process.env.FELICITY_API_HOST)
 ): Promise<unknown> {
   const payload = body ? JSON.stringify(body) : undefined;
-  const resp = await fetch(`https://${API_HOST}${urlPath}`, {
+  const resp = await fetch(`${baseUrl}${urlPath}`, {
     method,
     headers: {
       ...(payload ? { "Content-Type": "application/json" } : {}),

@@ -17,6 +17,7 @@ Runs the **mcp-fsolar** battery bridge server inside Home Assistant Supervisor. 
 |---|---|---|---|
 | `felicity_user` | ✅ | — | Felicity cloud account email |
 | `felicity_pass` | ✅ | — | Felicity cloud account password |
+| `api_host` | | international node | Felicity cloud API host for your region (leave empty unless Felicity moved your account to a regional node) |
 | `port` | | 3010 | TCP port exposed on the host |
 | `poll_ms` | | 30 000 | How often to poll the Felicity cloud (ms) |
 | `api_key` | | — | If set, REST requests must include `Authorization: Bearer <key>` |

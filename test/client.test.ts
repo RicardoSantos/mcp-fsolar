@@ -138,3 +138,39 @@ test("non-BP devices are filtered out", async () => {
   assert.equal(batteries.length, 1);
   assert.equal(batteries[0].alias, "Bat1");
 });
+
+test("every request goes to the configured apiHost (login and data on the same node)", async () => {
+  const seen = new Set<string | undefined>();
+  const fetch = async (m: string, path: string, body?: unknown, _t?: string | null, baseUrl?: string) => {
+    seen.add(baseUrl);
+    return routingMock()(m, path, body);
+  };
+  const client = new FelicityClient({ user: "u", pass: "p", apiHost: "shine-api-eu.example.com", _fetch: fetch });
+  await client.getBatteries();
+  assert.deepEqual([...seen], ["https://shine-api-eu.example.com"]);
+});
+
+test("apiHost falls back to FELICITY_API_HOST, then the default host", async () => {
+  const prev = process.env.FELICITY_API_HOST;
+  try {
+    let seen: string | undefined;
+    const fetch = async (m: string, path: string, body?: unknown, _t?: string | null, baseUrl?: string) => {
+      seen = baseUrl;
+      return routingMock()(m, path, body);
+    };
+    process.env.FELICITY_API_HOST = "https://env-node.example.com/";
+    await new FelicityClient({ user: "u", pass: "p", _fetch: fetch }).getBatteries();
+    assert.equal(seen, "https://env-node.example.com");
+
+    process.env.FELICITY_API_HOST = "";
+    await new FelicityClient({ user: "u", pass: "p", _fetch: fetch }).getBatteries();
+    assert.match(seen ?? "", /^https:\/\/[^/]+$/);
+    assert.notEqual(seen, "https://env-node.example.com");
+  } finally {
+    if (prev === undefined) delete process.env.FELICITY_API_HOST; else process.env.FELICITY_API_HOST = prev;
+  }
+});
+
+test("invalid apiHost fails fast in the constructor", () => {
+  assert.throws(() => new FelicityClient({ user: "u", pass: "p", apiHost: "http://insecure.example.com" }), /only https/);
+});

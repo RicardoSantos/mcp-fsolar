@@ -7,6 +7,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- `FELICITY_API_HOST` env var / `FelicityClient({ apiHost })` option / `api_host` add-on option — selects the Felicity cloud API host, ahead of Felicity splitting its cloud into regional nodes (international vs. EU). Accepts a bare hostname or an `https://` URL; unset/empty keeps the current international host, so there is no behaviour change by default. Login and every data call go to the same host, since tokens are node-specific. Invalid values (plain `http`, embedded credentials, path/query/fragment) are rejected at startup instead of silently redirecting credentials. The resolved host is logged in the `server started` line. New exported helper: `resolveApiBaseUrl()`.
+
 ## [1.3.3] — 2026-10-12
 
 No code changes. Republish of 1.3.2 — the npm publish step for that tag failed on the `NPM_TOKEN` 2FA-bypass restriction (see 1.3.0 notes); this bump retriggers CI with a rotated token.

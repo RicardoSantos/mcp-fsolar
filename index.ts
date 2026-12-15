@@ -39,6 +39,8 @@ export { startPoller, readState, snapshotEmitter, type MaterializedState } from 
 // Client
 export { FelicityClient,
          type FelicityClientOptions, type BatteriesResult, type BatteryResult } from "./src/client";
+export { resolveApiBaseUrl } from "./src/http";
+
 
 // Helpers
 export { pickNextSunrise, nullableInt, nullableFloat, clamp, sleep } from "./src/helpers";

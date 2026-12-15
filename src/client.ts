@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { RSA_PUB, TOKEN_TTL_MS, felicityRequest }                              from "./http";
+import { RSA_PUB, TOKEN_TTL_MS, felicityRequest, resolveApiBaseUrl }           from "./http";
 import { snapshotStore as _defaultSnapshotStore,
          dailySnapshotStore as _defaultDailySnapshotStore,
          type BatterySnapshot }                                                from "./store";
@@ -29,6 +29,12 @@ export interface FelicityClientOptions {
   ttl?:                number;
   snapshotStore?:      BatterySnapshotStore;
   dailySnapshotStore?: DailySnapshotStore;
+  /**
+   * Felicity cloud API host (e.g. a regional node). Bare hostname or `https://` URL.
+   * Defaults to `FELICITY_API_HOST`, else the international Shine API host.
+   * Login and all data calls use this same host — tokens are not valid across nodes.
+   */
+  apiHost?: string;
   /** Internal: override HTTP transport (for testing). */
   _fetch?: typeof felicityRequest;
 }
@@ -45,17 +51,19 @@ export class FelicityClient {
   private _cache:              CacheAdapter;
   private _ttl:                number;
   private _fetch:              typeof felicityRequest;
+  private _baseUrl:            string;
   private _token:              string | null     = null;
   private _tokenExpiry:        number            = 0;
   private _snapshotStore:      BatterySnapshotStore;
   private _dailySnapshotStore: DailySnapshotStore;
 
-  constructor({ user, pass, cache, ttl = 30, snapshotStore, dailySnapshotStore, _fetch = felicityRequest }: FelicityClientOptions) {
+  constructor({ user, pass, cache, ttl = 30, snapshotStore, dailySnapshotStore, apiHost, _fetch = felicityRequest }: FelicityClientOptions) {
     this._user               = user;
     this._pass               = pass;
     this._cache              = cache ?? new MemoryCacheAdapter();
     this._ttl                = ttl;
     this._fetch              = _fetch;
+    this._baseUrl            = resolveApiBaseUrl(apiHost ?? process.env.FELICITY_API_HOST);
     this._snapshotStore      = snapshotStore      ?? _defaultSnapshotStore;
     this._dailySnapshotStore = dailySnapshotStore ?? _defaultDailySnapshotStore;
   }
@@ -68,7 +76,7 @@ export class FelicityClient {
     const encPass = crypto
       .publicEncrypt({ key: RSA_PUB, padding: crypto.constants.RSA_PKCS1_PADDING }, Buffer.from(this._pass))
       .toString("base64");
-    const resp = await this._fetch("POST", "/userlogin", { userName: this._user, password: encPass, version: "1.0" }) as ApiResponse;
+    const resp = await this._fetch("POST", "/userlogin", { userName: this._user, password: encPass, version: "1.0" }, null, this._baseUrl) as ApiResponse;
     if (resp.code !== 200) throw new Error(`Felicity login failed: ${resp.message ?? resp.code}`);
     const data = resp.data as Record<string, unknown> | null | undefined;
     const raw  = (data as Record<string, unknown> | null)?.token
@@ -92,7 +100,7 @@ export class FelicityClient {
       let authFailed   = false;
 
       while (true) {
-        const devResp = await this._fetch("POST", "/device/list_device_all_type", { pageNum, pageSize: PAGE_SIZE }, token) as ApiResponse;
+        const devResp = await this._fetch("POST", "/device/list_device_all_type", { pageNum, pageSize: PAGE_SIZE }, token, this._baseUrl) as ApiResponse;
 
         if (devResp.code !== 200) {
           if (!retried && (devResp.code === 401 || devResp.code === 403 || /token|auth|expired/i.test(devResp.message ?? ""))) {
@@ -119,7 +127,7 @@ export class FelicityClient {
       const batteries = await Promise.all(
         devices.map(async (dev) => {
           const snap = await this._fetch("POST", "/device/get_device_snapshot",
-            { deviceSn: dev.deviceSn, deviceType: BATTERY_DEVICE_TYPE, dateStr }, token) as ApiResponse;
+            { deviceSn: dev.deviceSn, deviceType: BATTERY_DEVICE_TYPE, dateStr }, token, this._baseUrl) as ApiResponse;
           if (snap.code !== 200) throw new Error(`Snapshot failed for ${dev.deviceSn}: ${snap.message ?? snap.code}`);
           return buildBattery(dev, snap.data as Record<string, unknown>);
         })

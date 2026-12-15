@@ -238,6 +238,7 @@ const client = new FelicityClient({
   ttl: 30,  // cache TTL in seconds
 })
 
+  // apiHost: 'regional-node.example.com',  // optional — defaults to FELICITY_API_HOST, else the international node
 const { batteries } = await client.getBatteries()
 const { battery }   = await client.getBattery('Bat1')
 ```
@@ -783,6 +784,7 @@ The `alert` event is diff-based: it fires immediately when a new alert code appe
 | `FELICITY_PASS` | Yes | — | Felicity Solar account password |
 | `FELICITY_PORT` | No | `3010` | HTTP server port |
 | `FELICITY_API_KEY` | No | — | If set, all REST + MCP SSE requests must supply `Authorization: Bearer <key>` or `X-API-Key: <key>` |
+| `FELICITY_API_HOST` | No | international Shine API host | Felicity cloud API host for your region (bare hostname or `https://` URL). Login and all data calls use this host; plain `http`, paths and embedded credentials are rejected at startup |
 | `FELICITY_CORS_ORIGIN` | No | localhost origins only | Allowed CORS origin. Set to `*` to open fully, or an explicit origin to lock down |
 | `FELICITY_RATE_LIMIT` | No | `60` | Max REST requests per minute per IP. Set to `0` to disable |
 | `FELICITY_POLL_MS` | No | `30000` | Felicity API poll interval (ms) |

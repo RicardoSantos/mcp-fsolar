@@ -31,6 +31,7 @@ set_opt() {
 
 set_opt FELICITY_USER         felicity_user
 set_opt FELICITY_PASS         felicity_pass
+set_opt FELICITY_API_HOST     api_host
 set_opt FELICITY_PORT         port
 export FELICITY_MODE="http"
 set_opt FELICITY_POLL_MS      poll_ms

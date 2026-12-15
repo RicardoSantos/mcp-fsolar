@@ -25,6 +25,7 @@ map:
 options:
   felicity_user: ""
   felicity_pass: ""
+  api_host: ""
   port: 3010
   poll_ms: 30000
   api_key: ""
@@ -39,6 +40,7 @@ options:
 schema:
   felicity_user: str
   felicity_pass: password
+  api_host: str?
   port: "int(1024,65535)"
   poll_ms: "int(5000,300000)"
   api_key: password?

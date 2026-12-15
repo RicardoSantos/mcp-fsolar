@@ -344,6 +344,9 @@ interface Battery {
   dataTime:      string | null  // ISO timestamp of last Felicity API report
   reportFreqSec: number | null  // reporting interval (s)
   wifiSignal:    number         // dBm
+  bmsFirmware?:  string | null  // BMS firmware, e.g. "203" (app shows 2.03)
+  wifiFirmware?: string | null  // Wi-Fi dongle firmware, e.g. "2.10"
+  reportSeenAt?: string | null  // server-clock time the current dataTime was first seen
 }
 ```
 

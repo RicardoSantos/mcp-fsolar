@@ -69,8 +69,19 @@ export interface Battery {
   reportSeenAt?:        string | null;
   reportFreqSec:        number | null;
   wifiSignal:           number;
+  /** BMS firmware as reported by the cloud (e.g. "203", shown as 2.03 in the app); null if absent */
+  bmsFirmware?:         string | null;
+  /** Wi-Fi dongle firmware (e.g. "2.10"); null if absent */
+  wifiFirmware?:        string | null;
   bmsState:             number | null;
   isBalancing:          boolean;
+}
+
+// The cloud uses "" and "65535" (0xFFFF) for "no value".
+function versionOrNull(v: unknown): string | null {
+  if (v == null) return null;
+  const s = String(v).trim();
+  return s === "" || s === "65535" ? null : s;
 }
 
 export function groupCellsByModule(cellVoltages: number[]): Map<number, number[]> {
@@ -152,6 +163,8 @@ export function buildBattery(device: Record<string, unknown>, snap: Record<strin
     dataTime:             (snap.dataTimeStr as string | null | undefined) ?? null,
     reportFreqSec:        nullableInt(snap.reportFreq as string | number | null | undefined),
     wifiSignal:           parseInt(String(snap.wifiSignal ?? device.wifiSignal ?? "0"), 10),
+    bmsFirmware:          versionOrNull(device.bpVersion ?? snap.controlVersion),
+    wifiFirmware:         versionOrNull(snap.moduleVersion ?? device.moduleVersion),
     bmsState:             nullableInt(snap.bmsState as string | number | null | undefined),
     isBalancing:          snap.bmsState != null ? (parseInt(String(snap.bmsState), 10) & BMS_BALANCING_BIT) !== 0 : false,
   };

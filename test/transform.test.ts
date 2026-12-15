@@ -54,6 +54,19 @@ test("basic scalar fields", () => {
   assert.equal(b.dataTime, "2026-06-30 12:00:00");
 });
 
+test("firmware versions from device list (BMS) and snapshot (Wi-Fi)", () => {
+  const b = buildBattery({ ...DEVICE, bpVersion: "203", moduleVersion: "2.09" }, { ...SNAP, controlVersion: "201", moduleVersion: "2.10" });
+  assert.equal(b.bmsFirmware, "203");
+  assert.equal(b.wifiFirmware, "2.10");
+});
+
+test("firmware falls back to snapshot controlVersion; empty and 65535 mean unknown", () => {
+  assert.equal(buildBattery(DEVICE, { ...SNAP, controlVersion: "202" }).bmsFirmware, "202");
+  assert.equal(buildBattery({ ...DEVICE, bpVersion: "" }, SNAP).bmsFirmware, null);
+  assert.equal(buildBattery(DEVICE, { ...SNAP, moduleVersion: "65535" }).wifiFirmware, null);
+  assert.equal(buildBattery(DEVICE, SNAP).bmsFirmware, null);
+});
+
 test("chargingState: charging", () => {
   assert.equal(buildBattery(DEVICE, { ...SNAP, bmsChargingState: 1 }).chargingState, "charging");
 });

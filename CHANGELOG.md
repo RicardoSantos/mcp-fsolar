@@ -7,6 +7,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-15
+
 ### Added
 - `Battery.bmsFirmware` and `Battery.wifiFirmware` (optional): BMS firmware (device list `bpVersion`, falling back to snapshot `controlVersion`; e.g. `"203"`, shown as 2.03 in the Fsolar app) and Wi-Fi dongle firmware (`moduleVersion`, e.g. `"2.10"`). `""` and `"65535"` from the cloud become `null`.
 - `Battery.reportSeenAt` (optional): ISO time, by this server's clock, at which the battery's current `dataTime` was first seen. `FelicityClient` sets it; it stays put while the battery keeps sending the same report.

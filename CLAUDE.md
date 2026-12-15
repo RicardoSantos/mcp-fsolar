@@ -177,11 +177,11 @@ throw new AppError("not found", 404);
 
 ## Release / CI troubleshooting
 
-**Publishing uses npm Trusted Publishing (GitHub OIDC), stage-only, since v1.4.0.** There is no `NPM_TOKEN`. Pushing a `v*` tag runs `.github/workflows/publish.yml`, which builds, tests and runs `npm stage publish`. The version then stays **pending** until a maintainer approves it with 2FA, on npmjs.com → `fsolar-mcp` → Staged Packages, or with `npm stage list` followed by `npm stage approve <id>`. A tag push alone never makes a version public.
+**Publishing uses npm Trusted Publishing (GitHub OIDC) since v1.4.0. There is no `NPM_TOKEN`.** Pushing a `v*` tag runs `.github/workflows/publish.yml`, which builds, tests and publishes directly (`npm publish`) with provenance. No manual approval is needed.
 
-- The trusted publisher is configured on npmjs.com → `fsolar-mcp` → Settings → Trusted Publisher. It is GitHub Actions, `RicardoSantos/mcp-fsolar`, `publish.yml`, no environment, permission `npm stage publish` only. Renaming `publish.yml` breaks it; the connection then has to be deleted and recreated.
+- The trusted publisher is configured on npmjs.com → `fsolar-mcp` → Settings → Trusted Publisher. It is GitHub Actions, `RicardoSantos/mcp-fsolar`, `publish.yml`, no environment, permissions `npm stage publish` + `npm publish`. Renaming `publish.yml` breaks it; the connection then has to be deleted and recreated.
 - Requires npm ≥ 11.15.0. The workflow installs it.
 - `id-token: write` must stay in the job permissions.
-- If the stage step fails with an auth error, check that the trusted publisher still exists and shows as validated. Do not reintroduce a long-lived token.
+- If the publish step fails with an auth error, check that the trusted publisher still exists and shows as validated. Do not reintroduce a long-lived token.
 
 **History:** up to v1.3.3, publishing used a long-lived `NPM_TOKEN` repo secret. It repeatedly failed with `404 Not Found - PUT .../fsolar-mcp` at the final registry PUT, because npm restricts tokens that bypass 2FA. That is why the project migrated. Once v1.4.0 has been approved, the old secret can be deleted (`gh secret delete NPM_TOKEN --repo RicardoSantos/mcp-fsolar`).

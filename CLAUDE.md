@@ -177,11 +177,11 @@ throw new AppError("not found", 404);
 
 ## Release / CI troubleshooting
 
-**`Publish to npm` fails with `404 Not Found - PUT .../fsolar-mcp` even though build/test/pack all succeed (seen on the `v1.3.0` tag, 2026-09-18).** The job gets all the way through `npm pack` (tarball built, provenance statement signed) and only fails at the final registry `PUT` — a token problem, not a code or workflow problem. npm has been restricting tokens that bypass 2FA from doing direct publishes (the job log prints a notice about this right before the failure: "npm tokens that bypass 2FA are being restricted for account changes and direct publishing"). The old `NPM_TOKEN` repo secret needs rotating:
+**Publishing uses npm Trusted Publishing (GitHub OIDC), stage-only, since v1.4.0.** There is no `NPM_TOKEN`. Pushing a `v*` tag runs `.github/workflows/publish.yml`, which builds, tests and runs `npm stage publish`. The version then stays **pending** until a maintainer approves it with 2FA, on npmjs.com → `fsolar-mcp` → Staged Packages, or with `npm stage list` followed by `npm stage approve <id>`. A tag push alone never makes a version public.
 
-1. npmjs.com → log in as the account that owns `fsolar-mcp` → profile icon → **Access Tokens** → **Generate New Token** → **Granular Access Token**
-2. Scope: **Read and write**, restricted to just the `fsolar-mcp` package (not all packages), with an expiration
-3. `gh secret set NPM_TOKEN --repo RicardoSantos/mcp-fsolar` (run interactively so the token isn't pasted into a chat/log)
-4. Re-run the already-failed job — `gh run rerun <run-id> --failed` — no need to re-tag; the tag push already fired the workflow correctly, only the registry auth failed
+- The trusted publisher is configured on npmjs.com → `fsolar-mcp` → Settings → Trusted Publisher. It is GitHub Actions, `RicardoSantos/mcp-fsolar`, `publish.yml`, no environment, permission `npm stage publish` only. Renaming `publish.yml` breaks it; the connection then has to be deleted and recreated.
+- Requires npm ≥ 11.15.0. The workflow installs it.
+- `id-token: write` must stay in the job permissions.
+- If the stage step fails with an auth error, check that the trusted publisher still exists and shows as validated. Do not reintroduce a long-lived token.
 
-Since the workflow already sets `permissions.id-token: write` and publishes `--provenance`, this repo is a good candidate to eventually migrate off a long-lived `NPM_TOKEN` entirely onto [npm Trusted Publishers](https://docs.npmjs.com/trusted-publishers) (GitHub Actions OIDC) — removes the token (and this whole class of expiry/2FA-policy failure) rather than just rotating it. Not done yet; flagged here for next time this comes up.
+**History:** up to v1.3.3, publishing used a long-lived `NPM_TOKEN` repo secret. It repeatedly failed with `404 Not Found - PUT .../fsolar-mcp` at the final registry PUT, because npm restricts tokens that bypass 2FA. That is why the project migrated. Once v1.4.0 has been approved, the old secret can be deleted (`gh secret delete NPM_TOKEN --repo RicardoSantos/mcp-fsolar`).

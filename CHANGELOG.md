@@ -7,9 +7,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-15
+
 ### Added
 - `FELICITY_API_HOST` env var / `FelicityClient({ apiHost })` option / `api_host` add-on option — selects the Felicity cloud API host, ahead of Felicity splitting its cloud into regional nodes (international vs. EU). Accepts a bare hostname or an `https://` URL; unset/empty keeps the current international host, so there is no behaviour change by default. Login and every data call go to the same host, since tokens are node-specific. Invalid values (plain `http`, embedded credentials, path/query/fragment) are rejected at startup instead of silently redirecting credentials. The resolved host is logged in the `server started` line. New exported helper: `resolveApiBaseUrl()`.
 - SOC estimates alongside the BMS SOC (which is unchanged): `computeSocEstimates()` / `ocvSoc()` / `LFP_OCV_CURVE` (library), `get_soc_estimates` (MCP) and `GET /soc` (REST). Per-cell and per-pack SOC from cell voltage via an LFP open-circuit-voltage curve, with a `confidence` flag (`high` / `low` in the 3.27–3.33 V plateau / `load` when current flows), plus `socPeer`/`socDrift` — the pack's BMS SOC vs the mean of packs whose mean cell voltage is within 3 mV, exposing BMS coulomb-counter drift between full charges. Purely additive: no existing field, route or tool changes. See `docs/ALGORITHMS.md` § "SOC estimates".
+
+### Changed
+- Releases are now staged on npm through Trusted Publishing (GitHub OIDC) instead of being published with the long-lived `NPM_TOKEN` secret. Pushing a `v*` tag stages the version, and a maintainer approves it with 2FA (npmjs.com → Staged Packages, or `npm stage approve <id>`).
 
 ## [1.3.3] — 2026-10-12
 

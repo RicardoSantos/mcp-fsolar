@@ -122,3 +122,18 @@ test("response has JSON content-type", async () => {
     `expected JSON content-type, got: ${r.headers["content-type"]}`,
   );
 });
+
+// ── SOC estimates ─────────────────────────────────────────────────────────────
+
+test("GET /soc — no key → 401", async () => {
+  const r = await req(port, "GET", "/soc");
+  assert.equal(r.status, HTTP_STATUS_UNAUTHORIZED);
+});
+
+test("GET /soc — valid key → 200 with estimates array", async () => {
+  const r    = await req(port, "GET", "/soc", auth());
+  assert.equal(r.status, HTTP_STATUS_OK);
+  const body = r.body as Record<string, unknown>;
+  assert.deepEqual(body.estimates, []);
+  assert.equal(typeof body.fetchedAt, "string");
+});

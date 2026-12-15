@@ -222,6 +222,51 @@ All fields above (`hoursToSunrise`, `estimatedSocAtSunrise(Instant)`, `estimated
 
 ---
 
+## SOC estimates (`computeSocEstimates`)
+
+Independent estimates reported **alongside** the BMS SOC (`Battery.soc`), which is never modified. Exposed as `computeSocEstimates()` (library), `get_soc_estimates` (MCP) and `GET /soc` (REST).
+
+The BMS estimates SOC by coulomb counting and only re-anchors it at a full charge. Between full charges the estimate drifts. Packs in parallel on the same bus with equal cell voltages hold essentially the same charge, so a pack whose BMS SOC disagrees with its voltage-matched peers is drifting.
+
+### Per-cell and pack SOC from voltage (`cellSoc`, `ocvSoc`)
+
+Linear interpolation on a typical LiFePO4 rested open-circuit-voltage curve (`LFP_OCV_CURVE`, ~20–25 °C):
+
+| mV/cell | 2500 | 3000 | 3200 | 3250 | 3280 | 3300 | 3320 | 3340 | 3400 | 3450 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SOC % | 0 | 5 | 20 | 30 | 40 | 55 | 70 | 85 | 98 | 100 |
+
+```
+cellSoc[i]    = OCV(cellVoltages[i])           // null for invalid (≤ 0 / non-finite) readings
+avgCellMv     = mean(valid cellVoltages)
+ocvSoc        = OCV(avgCellMv)
+cellSocSpread = max(cellSoc) − min(cellSoc)
+```
+
+Values are clamped to the curve end points and rounded to 0.1 %. A custom curve can be passed via `opts.curve`.
+
+### Confidence
+
+| `confidence` | Condition | Meaning |
+|---|---|---|
+| `load` | `|current| > SOC_REST_CURRENT_A` (3 A) | Polarisation / IR drop offsets the voltage; indicative only |
+| `low` | at rest, `LFP_PLATEAU_MV_MIN ≤ avgCellMv ≤ LFP_PLATEAU_MV_MAX` (3270–3330 mV) | Flat part of the curve — a few mV ≈ 10+ % |
+| `high` | at rest, outside the plateau | Voltage is a usable SOC signal |
+
+Per-cell SOC is most useful to compare cells *with each other* (relative spread); its absolute value carries the same confidence as the pack.
+
+### Peer drift (`socPeer`, `socDrift`)
+
+```
+peers(i)   = { j ≠ i : |avgCellMv_j − avgCellMv_i| ≤ SOC_PEER_MAX_MV (3 mV) }
+socPeer_i  = mean(soc_j for j in peers(i))          // null when no peers
+socDrift_i = soc_i − socPeer_i                       // percentage points; < 0 = BMS reads low
+```
+
+Independent of the OCV curve and the poll interval. Most meaningful when `atRest`; a persistent |drift| of a few points is cleared by a full charge (BMS re-anchors at 100 %).
+
+---
+
 ## Balance Trend (`BatterySnapshotStore.getTrend`)
 
 Computed from the intra-day snapshot history for one battery.

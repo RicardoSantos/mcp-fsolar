@@ -66,3 +66,10 @@ export const DAILY_DAYS_MAX         = 365;
 export const MAX_SNAPSHOT_GAP_H    = 2;    // h    — gaps larger than this are skipped in energy history
 export const CELL_TREND_STABLE_MV  = 2;    // mV   — per-cell deviation change below this is "stable"
 export const POWER_IDLE_KW         = 0.05; // kW   — power below this threshold is treated as idle
+
+// ── SOC estimates (src/soc.ts) ────────────────────────────────────────────────
+
+export const SOC_REST_CURRENT_A  = 3;    // A  — |current| at or below this counts as "at rest" (~0.01C on 314 Ah)
+export const SOC_PEER_MAX_MV     = 3;    // mV — packs whose mean cell voltage differs by ≤ this are compared as peers
+export const LFP_PLATEAU_MV_MIN  = 3270; // mV — LFP OCV curve is nearly flat between these two voltages,
+export const LFP_PLATEAU_MV_MAX  = 3330; // mV   so voltage-derived SOC there is low-confidence

@@ -12,7 +12,7 @@ Felicity Solar battery MCP server + REST API. Exposes per-cell voltages, SOC, SO
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Branch naming, conventional commits, PR process |
 | [`SECURITY.md`](SECURITY.md) | Security policy and responsible disclosure |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release history |
-| [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md) | Every derived metric formula (cell delta, SOC, SOH, trend), snapshot persistence, webhook system |
+| [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md) | Every derived metric formula (cell delta, SOC, SOC estimates, SOH, trend), snapshot persistence, webhook system |
 
 ## Running tests
 
@@ -43,6 +43,7 @@ src/
   middleware.ts    makeGetAllowedOrigin, makeCheckAuth, makeRateLimit, readBody factories
   hooks.ts         Webhook store, SSRF validation, event delivery, per-event cooldowns, retry, in-process alertEmitter
   compute.ts       Health metric derivation (computeHealth, computeAutonomy)
+  soc.ts           SOC estimates alongside the BMS SOC (LFP OCV curve per cell/pack, peer drift)
   analyze.ts       computeAlerts, computeEnergyHistory, computeCellStats, computePowerStats
   enums.ts         HealthStatus, HookEvent, TrendDirection, ChargingState
   client.ts        FelicityClient — auth, pagination, caching
@@ -66,6 +67,7 @@ test/
   analyze.test.ts    computeAlerts, computeEnergyHistory, computeCellStats, computePowerStats unit tests
   server.test.ts     createServer HTTP route correctness and auth enforcement
   state.test.ts      startPoller, readState, snapshotEmitter unit tests
+  soc.test.ts        ocvSoc, computeSocEstimates (confidence, peer drift)
   config.test.ts     environment variable parsing and validation
   security.test.ts   Live HTTP security suite (auth, CORS, SSRF, rate limiting, webhooks)
 ```
@@ -164,9 +166,9 @@ throw new AppError("not found", 404);
 | `FELICITY_USER` | — | Felicity cloud username (required) |
 | `FELICITY_PASS` | — | Felicity cloud password (required) |
 | `FELICITY_API_KEY` | — | Bearer token for the REST API (optional) |
+| `FELICITY_API_HOST` | international Shine API host | Felicity cloud API host (regional node); hostname or `https://` URL, validated by `resolveApiBaseUrl()` |
 | `FELICITY_PORT` | `3010` | HTTP listen port |
 | `FELICITY_RATE_LIMIT` | `60` | Requests per minute per IP (`0` = disabled) |
-| `FELICITY_API_HOST` | international Shine API host | Felicity cloud API host (regional node); hostname or `https://` URL, validated by `resolveApiBaseUrl()` |
 | `FELICITY_MODE` | auto | `http` forces HTTP mode; `stdio` forces stdio |
 | `FELICITY_TOKEN_TTL_H` | `6` | Felicity auth token lifetime in hours before proactive refresh |
 | `FELICITY_LOW_SOC_PCT` | `20` | SOC % threshold for the `low_soc` webhook event |

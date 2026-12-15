@@ -20,6 +20,7 @@ import { startPoller, snapshotEmitter, readState } from "./src/state";
 import { computeHealth, computeAutonomy }         from "./src/compute";
 import { computeAlerts, computeEnergyHistory, mergeEnergyHistory,
          computeCellStats, computePowerStats }   from "./src/analyze";
+import { computeSocEstimates }                              from "./src/soc";
 import { HealthStatus, TrendDirection }           from "./src/enums";
 import { createLogger, logger as _defaultLogger, type Logger } from "./src/logger";
 import { makeGetAllowedOrigin, makeCheckAuth,
@@ -514,6 +515,24 @@ export function createServer(client: FelicityClient, opts: ServerOptions = {}): 
     }
   );
 
+  mcp.tool(
+    "get_soc_estimates",
+    "Independent SOC estimates alongside the BMS SOC: per-cell SOC from cell voltage (LFP OCV curve), pack SOC from mean cell voltage, and drift vs voltage-matched peer packs (socDrift < 0 = this BMS reads low). Voltage-based values are only reliable at rest and outside the 3.27–3.33 V plateau — see `confidence`.",
+    {},
+    async () => {
+      const { batteries } = await client.getBatteries();
+      const est = computeSocEstimates(batteries);
+      if (!est.length) return textContent("No batteries found.");
+      const fmt = (n: number | null, suffix = "%"): string => n == null ? "—" : `${n}${suffix}`;
+      const lines = est.map((e) => [
+        `${e.alias}  BMS ${e.bmsSoc}%  OCV ${fmt(e.ocvSoc)} (${e.confidence})  avg cell ${fmt(e.avgCellMv, " mV")}`,
+        `  peers ${e.peers.length ? e.peers.join(", ") : "—"}  peer SOC ${fmt(e.socPeer)}  drift ${e.socDrift == null ? "—" : `${e.socDrift > 0 ? "+" : ""}${e.socDrift} pp`}`,
+        `  cells ${e.cellSoc.map((c) => c == null ? "—" : Math.round(c)).join(" ")}  (spread ${fmt(e.cellSocSpread, " pp")})`,
+      ].join("\n"));
+      return textContent(lines.join("\n\n"));
+    }
+  );
+
   // ── HTTP server ────────────────────────────────────────────────────────────
 
   const sseTransports = new Map<string, SSEServerTransport>();
@@ -546,6 +565,12 @@ export function createServer(client: FelicityClient, opts: ServerOptions = {}): 
       if (req.method === "GET" && url.pathname === "/batteries") {
         const result = await client.getBatteries();
         sendJson(res, HTTP_STATUS_OK, { ...result, pollError });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/soc") {
+        const { batteries, fetchedAt } = await client.getBatteries();
+        sendJson(res, HTTP_STATUS_OK, { estimates: computeSocEstimates(batteries), fetchedAt });
         return;
       }
 

@@ -41,6 +41,9 @@ export { FelicityClient,
          type FelicityClientOptions, type BatteriesResult, type BatteryResult } from "./src/client";
 export { resolveApiBaseUrl } from "./src/http";
 
+// SOC estimates (voltage / peer based — alongside, never replacing, the BMS SOC)
+export { computeSocEstimates, ocvSoc, LFP_OCV_CURVE, SocConfidence,
+         type BatterySocEstimate, type SocEstimateOptions, type OcvPoint } from "./src/soc";
 
 // Helpers
 export { pickNextSunrise, nullableInt, nullableFloat, clamp, sleep } from "./src/helpers";

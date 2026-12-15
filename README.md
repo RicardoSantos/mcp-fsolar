@@ -123,6 +123,7 @@ The MCP message endpoint is `http://localhost:3010/messages?sessionId=<id>` (han
 | `get_capacity_estimate` | Estimated real capacity vs rated capacity per battery |
 | `get_power_stats` | Peak/average charge and discharge kW, C-rate, fraction above 0.5C |
 | `get_cost_savings` | Estimated monetary savings from discharged energy × tariff |
+| `get_soc_estimates` | Voltage-based SOC per cell and per pack, and BMS SOC drift vs voltage-matched peer packs (alongside the BMS SOC) |
 
 ---
 
@@ -143,6 +144,7 @@ FELICITY_USER=you@example.com FELICITY_PASS=yourpass fsolar-mcp
 | `GET` | `/batteries/:id` | One battery by alias (`Bat1`) or serial number |
 | `GET` | `/batteries/:id/cell-stats` | Per-cell voltage statistics from intraday snapshots |
 | `GET` | `/batteries/:id/module-health` | Per-module voltage aggregates with outlier flags |
+| `GET` | `/soc` | SOC estimates: per-cell OCV SOC, pack OCV SOC, peer SOC and drift (`computeSocEstimates`) |
 | `GET` | `/alerts` | Active alert list ranked by severity (`?id=` to filter one battery) |
 | `GET` | `/energy` | Daily charge/discharge kWh history up to 90 days |
 | `GET` | `/limit-headroom` | Voltage/current headroom to BMS limits (`?id=` to filter) |
@@ -236,9 +238,9 @@ const client = new FelicityClient({
   pass: process.env.FELICITY_PASS,
   cache: new MemoryCacheAdapter(),
   ttl: 30,  // cache TTL in seconds
+  // apiHost: 'regional-node.example.com',  // optional — defaults to FELICITY_API_HOST, else the international node
 })
 
-  // apiHost: 'regional-node.example.com',  // optional — defaults to FELICITY_API_HOST, else the international node
 const { batteries } = await client.getBatteries()
 const { battery }   = await client.getBattery('Bat1')
 ```
@@ -782,9 +784,9 @@ The `alert` event is diff-based: it fires immediately when a new alert code appe
 |---|---|---|---|
 | `FELICITY_USER` | Yes | — | Felicity Solar account email |
 | `FELICITY_PASS` | Yes | — | Felicity Solar account password |
+| `FELICITY_API_HOST` | No | international Shine API host | Felicity cloud API host for your region (bare hostname or `https://` URL). Login and all data calls use this host; plain `http`, paths and embedded credentials are rejected at startup |
 | `FELICITY_PORT` | No | `3010` | HTTP server port |
 | `FELICITY_API_KEY` | No | — | If set, all REST + MCP SSE requests must supply `Authorization: Bearer <key>` or `X-API-Key: <key>` |
-| `FELICITY_API_HOST` | No | international Shine API host | Felicity cloud API host for your region (bare hostname or `https://` URL). Login and all data calls use this host; plain `http`, paths and embedded credentials are rejected at startup |
 | `FELICITY_CORS_ORIGIN` | No | localhost origins only | Allowed CORS origin. Set to `*` to open fully, or an explicit origin to lock down |
 | `FELICITY_RATE_LIMIT` | No | `60` | Max REST requests per minute per IP. Set to `0` to disable |
 | `FELICITY_POLL_MS` | No | `30000` | Felicity API poll interval (ms) |

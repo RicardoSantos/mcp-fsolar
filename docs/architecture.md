@@ -11,7 +11,8 @@
 | `src/enums.ts` | Frozen const objects: `ChargingState`, `HealthStatus`, `TrendDirection`, `HookEvent` |
 | `src/errors.ts` | `AppError` with `statusCode` for consistent HTTP error responses |
 | `src/logger.ts` | `Logger` interface + `createLogger()` factory + default `logger` singleton |
-| `src/client.ts` | `FelicityClient` — RSA auth, token refresh, pagination, cached battery fetch |
+| `src/client.ts` | `FelicityClient` — RSA auth, token refresh, pagination, cached battery fetch; picks the data source (`cloud` / `local` / `hybrid`) |
+| `src/local.ts` | LAN dongle reader (TCP 53970, read-only commands), `buildLocalBattery`, `parseLocalHosts`, `resolveSource` |
 | `src/http.ts` | `felicityRequest` fetch wrapper; RSA public key (base64) |
 | `src/battery.ts` | `buildBattery` — API response → `Battery` domain type |
 | `src/cache.ts` | `MemoryCacheAdapter` implementing `CacheAdapter` interface |
@@ -41,10 +42,11 @@ Mode is auto-detected via `!process.stdin.isTTY`, or set explicitly with `FELICI
 
 ```
 1. loadEnv()                    — reads .env file (searches __dirname, then cwd)
-2. FelicityClient(user, pass)   — constructs client; credentials NOT validated yet
+2. resolveSource(env)           — cloud / local / hybrid from FELICITY_SOURCE + FELICITY_LOCAL_HOSTS + credentials
+   FelicityClient(opts)         — constructs client; credentials and dongles NOT contacted yet
 3. createServer(client, opts)   — wires middleware, MCP tools, HTTP routes
-4. startPoller(client, opts)    — starts 30s poll loop; fires first tick immediately
-   4a. client.getBatteries()    — RSA-encrypted login + token refresh if needed
+4. startPoller(client, opts)    — starts poll loop (30s cloud, 5s local/hybrid); fires first tick immediately
+   4a. client.getBatteries()    — cloud: RSA-encrypted login + token refresh if needed; local: one TCP query per dongle
    4b. snapshotStore.maybeAdd()      — writes intraday snapshot if interval elapsed (default 10 min)
    4c. dailySnapshotStore.maybeAdd() — if yesterday not yet stored, writes min+max snapshots for previous day
    4d. computeHealth()               — per-battery health from snapshots
@@ -52,7 +54,7 @@ Mode is auto-detected via `!process.stdin.isTTY`, or set explicitly with `FELICI
    4f. hookStore.fire()              — fires events, SSRF-safe delivery, retry queue
    4g. hookStore.retryFailed()       — drains dead-letter retry queue
    4h. writeState()                  — persists materialized state to felicity-state.json
-   4i. snapshotEmitter.emit()        — notifies SSE /events subscribers (30s cadence)
+   4i. snapshotEmitter.emit()        — notifies SSE /events subscribers (poll cadence)
 5. httpServer.listen(PORT)      — HTTP server starts accepting connections
 ```
 
@@ -61,16 +63,17 @@ Mode is auto-detected via `!process.stdin.isTTY`, or set explicitly with `FELICI
 ## Data flow
 
 ```
-Felicity Cloud API
-        │
-        ▼
- FelicityClient                (RSA auth, token TTL, pagination, 30s cache)
+Felicity Cloud API          Battery Wi-Fi dongles (LAN, TCP 53970)
+        │                              │
+        └──────────────┬───────────────┘
+                       ▼
+ FelicityClient                (source: cloud | local | hybrid; cache = poll interval)
         │
         ▼
  Battery[]                     (live state from buildBattery())
         │
    ┌────┴──────────────────────────────────────────────────────────┐
-   │                     startPoller() — 30s tick                  │
+   │          startPoller() — 30s tick (5s local/hybrid)           │
    ├───────────────────────────────────────────────────────────────┤
    │  BatterySnapshotStore.maybeAdd()  (10min intraday, 15-day)    │
    │  DailySnapshotStore.maybeAdd()    (min+max per day, 90-day)   │
@@ -143,3 +146,6 @@ Failed webhook deliveries go into `battery-hook-retries.json`. On each poller ti
 
 ### Constants centralization
 All thresholds, cooldowns, and tuning constants live in `src/constants.ts`. No magic numbers in business logic. `compute.ts` re-exports the health threshold subset for the public API (`index.ts`).
+
+### Three data sources, one `Battery` shape
+`cloud`, `local` and `hybrid` all produce the same `Battery` objects, so every tool, route, alert and webhook works unchanged whatever the source. `hybrid` takes live values from the dongles and fills in alias, model, rated energy and cloud-only counters from the cloud (refreshed every 60 s); each side falls back to the other when it fails. Local reads use only the three read commands; nothing is ever written to the dongles.

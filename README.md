@@ -2,7 +2,19 @@
 
 Live Felicity Solar battery data for Claude, REST APIs, Node.js apps, and event-driven pipelines — all from one package.
 
-Connects to the [Felicity Solar](https://www.felicitysolar.com) cloud and exposes per-cell voltages, SOC, SOH, temperatures, BMS counters, balancing state, and computed health metrics.
+Reads your batteries from the [Felicity Solar](https://www.felicitysolar.com) cloud, from their Wi-Fi dongles on your LAN, or both, and exposes per-cell voltages, SOC, SOH, temperatures, BMS counters, balancing state, and computed health metrics.
+
+## Data sources
+
+Pick where the data comes from. Everything below (MCP tools, REST, library, webhooks) works the same with any of them.
+
+| Source | Needs | Freshness | Set with |
+|---|---|---|---|
+| `cloud` (default) | Felicity app account | cloud reports every ~5 min | `FELICITY_USER` + `FELICITY_PASS` |
+| `local` | Battery dongles reachable on your LAN; no account, no internet | ~5 s | `FELICITY_LOCAL_HOSTS` |
+| `hybrid` | Both | ~5 s, plus cloud-only fields (alias, model, counters) | all three |
+
+The source is picked automatically from what you set; `FELICITY_SOURCE` forces one. Details and security notes: [Local mode (LAN)](#local-mode-lan).
 
 ## Usage modes
 
@@ -239,7 +251,11 @@ const client = new FelicityClient({
   cache: new MemoryCacheAdapter(),
   ttl: 30,  // cache TTL in seconds
   // apiHost: 'regional-node.example.com',  // optional — defaults to FELICITY_API_HOST, else the international node
+  // localHosts: 'pack-a@192.0.2.10,pack-b@192.0.2.11',  // optional — read the dongles on the LAN (source becomes "hybrid")
 })
+
+// LAN only, no account:
+// new FelicityClient({ localHosts: 'pack-a@192.0.2.10', cache: new MemoryCacheAdapter(), ttl: 5 })
 
 const { batteries } = await client.getBatteries()
 const { battery }   = await client.getBattery('Bat1')
@@ -251,7 +267,7 @@ To also start the background poller (keeps data fresh, enables snapshots and eve
 import { FelicityClient, MemoryCacheAdapter, startPoller } from 'fsolar-mcp'
 
 const client = new FelicityClient({ user, pass, cache: new MemoryCacheAdapter(), ttl: 30 })
-startPoller(client)   // polls every FELICITY_POLL_MS (default 30 s)
+startPoller(client)   // polls every FELICITY_POLL_MS (default 30 s; pass { pollMs: 5000 } for local/hybrid)
 ```
 
 TypeScript types are generated from source — the package ships `dist/index.d.ts` automatically. No separate `@types` package needed.
@@ -787,7 +803,7 @@ The `alert` event is diff-based: it fires immediately when a new alert code appe
 |---|---|---|---|
 | `FELICITY_USER` | Cloud / hybrid | — | Felicity Solar account email |
 | `FELICITY_PASS` | Cloud / hybrid | — | Felicity Solar account password |
-| `FELICITY_LOCAL_HOSTS` | Local / hybrid | — | Battery Wi-Fi dongles to read on the LAN: comma-separated `[alias@]host[:port]`, e.g. `Bat1@192.168.1.16,Bat2@192.168.1.18`. Port defaults to `53970`. See [Local mode](#local-mode-lan) |
+| `FELICITY_LOCAL_HOSTS` | Local / hybrid | — | Battery Wi-Fi dongles to read on the LAN: comma-separated `[alias@]host[:port]`, e.g. `pack-a@192.0.2.10,pack-b@192.0.2.11`. Port defaults to `53970`. See [Local mode](#local-mode-lan) |
 | `FELICITY_SOURCE` | No | derived | `cloud`, `local` or `hybrid`. Unset: `cloud` without `FELICITY_LOCAL_HOSTS`, `hybrid` with hosts and credentials, `local` with hosts only |
 | `FELICITY_API_HOST` | No | international Shine API host | Felicity cloud API host for your region (bare hostname or `https://` URL). Login and all data calls use this host; plain `http`, paths and embedded credentials are rejected at startup |
 | `FELICITY_PORT` | No | `3010` | HTTP server port |
@@ -816,7 +832,7 @@ Each Felicity battery has a Wi-Fi dongle that answers on TCP port `53970` of you
 | `hybrid` | Live values from the dongles; alias, exact model, rated energy and counters only the cloud has, from the cloud (refreshed every 60 s). A battery whose dongle does not answer is taken from the cloud. If the cloud fails, local data keeps flowing |
 
 ```bash
-FELICITY_LOCAL_HOSTS=Bat1@192.168.1.16,Bat2@192.168.1.18,Bat3@192.168.1.19 npx fsolar-mcp
+FELICITY_LOCAL_HOSTS=pack-a@192.0.2.10,pack-b@192.0.2.11,pack-c@192.0.2.12 npx fsolar-mcp
 ```
 
 - **Finding the dongles:** look in your router's DHCP leases for hostnames `FLS_BL602-…`, or for the battery serial numbers. Give them fixed leases.
@@ -857,7 +873,7 @@ Formulas, thresholds, hook event conditions, and snapshot behaviour: [docs/ALGOR
 
 ## How it works
 
-The Felicity cloud API requires passwords to be RSA-encrypted (public key extracted from the Android APK). The client handles login, token refresh, and caching automatically. A background poller keeps data fresh so MCP tool calls and REST requests are instant.
+The Felicity cloud API requires passwords to be RSA-encrypted (public key extracted from the Android APK). The client handles login, token refresh, and caching automatically. In `local` / `hybrid` mode it also queries each battery's Wi-Fi dongle over TCP with read-only commands (field mapping: [docs/ALGORITHMS.md](./docs/ALGORITHMS.md#local-dongle-mapping-buildlocalbattery)). A background poller keeps data fresh so MCP tool calls and REST requests are instant.
 
 ## Setup from source
 
@@ -866,7 +882,7 @@ git clone https://github.com/RicardoSantos/mcp-fsolar
 cd mcp-fsolar
 npm install
 npm run build          # compile TypeScript → dist/
-cp .env.example .env   # fill in your credentials
+cp .env.example .env   # fill in your credentials and/or FELICITY_LOCAL_HOSTS
 node dist/server.js
 ```
 

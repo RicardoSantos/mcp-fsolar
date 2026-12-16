@@ -479,6 +479,34 @@ This lets long-running analytics (e.g. battery lifetime, cycle tracking) read fr
 
 ---
 
+## Local dongle mapping (`buildLocalBattery`)
+
+`src/local.ts` reads `wifilocalMonitor:get dev real infor` (live), `get dev basice infor` (firmware, refreshed every 10 min) and `get Date` (RSSI) on one TCP connection, and maps the reply to the same `Battery` shape as the cloud. Verified against the cloud on a FLB48314TG1.
+
+| `Battery` field | Dongle field | Conversion |
+|---|---|---|
+| `voltage` | `BattList[0][0]` | ÷ 1000 (V) |
+| `current` | `BattList[1][0]` | ÷ 10 (A) |
+| `power` | — | `voltage × current` |
+| `soc` / `soh` | `BatsocList[0][0]` / `[0][1]` | ÷ 100 / ÷ 10 |
+| `cellVoltages` | `BatcelList[0]` | mV, sentinels dropped |
+| `cellTemps`, `tempMax`, `tempMin` | `BtemList[0]` (first 4) | ÷ 10; `32767` / `65535` dropped |
+| `maxCellNum` / `minCellNum` | `BMaxMin[1]` | 0-based → +1 |
+| `chargeVoltLimit`, `dischargeVoltLimit`, `chargeCurrLimit`, `dischargeCurrLimit` | `BLVolCu` | ÷ 10 |
+| `bmsState`, `isBalancing`, `chargingState` | `Bstate` | same register as the cloud's `bmsState` (balancing bit `64`) |
+| `batCycleIndex` | `BmsCnt` | as-is |
+| `status` | `Bfault` / `Bwarn` | `FL` if any fault bit, `AL` if any warning bit, else `NM` |
+| `warningCount` | `Bwarn` | number of set bits |
+| `remainingKwh` | — | `ratedEnergyKwh × soc / 100` |
+| `dataTime` | `date` | `YYYYMMDDHHMMSS` → `YYYY-MM-DD HH:MM:SS` |
+| `wifiSignal` | `get Date` → `rssi` | dBm |
+| `bmsFirmware` / `wifiFirmware` | basic → `M1SwVer` / `version` | as-is |
+| `model`, `capacityAh`, `ratedEnergyKwh` | `Type` / `SubType` | looked up in `LOCAL_KNOWN_MODELS` (`112/7353` → FLB48314TG1, 314 Ah, 16 kWh); unknown → `Felicity T/S` with the BMS capacity class |
+
+Not available locally: `batFullCount`, `batUnderVoltageCount` (`null`; `hybrid` takes them from the cloud) and `reportFreqSec` (`null`).
+
+---
+
 ## Security
 
 This section documents all active security controls in `server.ts` and `src/hooks.ts`. Each control can be audited in isolation; `test/security.test.js` provides a live integration test suite for all of them.
@@ -569,19 +597,21 @@ All POST request bodies are limited to **64 KiB** (`MAX_BODY_SIZE = 65536`). Req
 
 ## Environment variables
 
-### Required
+### Data source
 
 | Variable | Description |
 |---|---|
-| `FELICITY_USER` | Felicity account email |
-| `FELICITY_PASS` | Felicity account password (RSA-encrypted before transmission) |
+| `FELICITY_USER` | Felicity account email (required for `cloud` / `hybrid`) |
+| `FELICITY_PASS` | Felicity account password (RSA-encrypted before transmission; required for `cloud` / `hybrid`) |
+| `FELICITY_LOCAL_HOSTS` | Battery Wi-Fi dongles, `[alias@]host[:port],…` (port `53970`) |
+| `FELICITY_SOURCE` | `cloud` / `local` / `hybrid`. Unset: `cloud` without hosts, `hybrid` with hosts + credentials, `local` with hosts only |
 
 ### Server (`server.ts`)
 
 | Variable | Default | Description |
 |---|---|---|
 | `FELICITY_PORT` | `3010` | HTTP + MCP SSE listen port |
-| `FELICITY_POLL_MS` | `30000` | Live battery poll interval (ms); also sets the in-memory cache TTL |
+| `FELICITY_POLL_MS` | `30000` (cloud) / `5000` (local, hybrid) | Live battery poll interval (ms); also sets the in-memory cache TTL |
 | `FELICITY_MODE` | _(auto)_ | Force transport: `http` starts the HTTP server regardless of TTY; `stdio` starts stdio MCP transport regardless of TTY. Default: auto-detect via `process.stdin.isTTY` |
 
 ### Security (`server.ts`)

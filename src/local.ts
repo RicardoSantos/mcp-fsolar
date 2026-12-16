@@ -42,7 +42,7 @@ const ALIAS_RE = /^[A-Za-z0-9 _-]{1,32}$/;
 
 /**
  * Parses a comma-separated host list: `[alias@]host[:port]`, e.g.
- * `Bat1@192.168.1.16, Bat2@192.168.1.18:53970, 192.168.1.19`.
+ * `pack-a@192.0.2.10, pack-b@192.0.2.11:53970, 192.0.2.12`.
  * Throws on any malformed entry rather than silently skipping it.
  */
 export function parseLocalHosts(spec: string | null | undefined): LocalHost[] {

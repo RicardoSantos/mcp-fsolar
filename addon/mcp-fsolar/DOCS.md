@@ -18,7 +18,7 @@ Runs the **mcp-fsolar** battery bridge server inside Home Assistant Supervisor. 
 |---|---|---|---|
 | `felicity_user` | cloud / hybrid | — | Felicity cloud account email |
 | `felicity_pass` | cloud / hybrid | — | Felicity cloud account password |
-| `local_hosts` | local / hybrid | — | Battery Wi-Fi dongles, e.g. `Bat1@192.168.1.16,Bat2@192.168.1.18` (port 53970). The dongles may handle only one client at a time: don't also point another integration at them |
+| `local_hosts` | local / hybrid | — | Battery Wi-Fi dongles, e.g. `pack-a@192.0.2.10,pack-b@192.0.2.11` (port 53970). The dongles may handle only one client at a time: don't also point another integration at them |
 | `source` | | derived | `cloud`, `local` or `hybrid`. Empty: hybrid with both credentials and hosts, local with hosts only, cloud otherwise |
 | `api_host` | | international node | Felicity cloud API host for your region (leave empty unless Felicity moved your account to a regional node) |
 | `port` | | 3010 | TCP port exposed on the host |

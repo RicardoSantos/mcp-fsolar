@@ -27,9 +27,9 @@ const stores = () => ({ snapshotStore: new BatterySnapshotStore(), dailySnapshot
 
 describe("parseLocalHosts", () => {
   test("parses alias, host and port", () => {
-    assert.deepEqual(parseLocalHosts("Bat1@192.168.1.16, 192.168.1.18:1234 ,battery-3.lan"), [
-      { host: "192.168.1.16", port: LOCAL_PORT, alias: "Bat1" },
-      { host: "192.168.1.18", port: 1234,       alias: null },
+    assert.deepEqual(parseLocalHosts("pack-a@192.0.2.10, 192.0.2.11:1234 ,battery-3.lan"), [
+      { host: "192.0.2.10", port: LOCAL_PORT, alias: "pack-a" },
+      { host: "192.0.2.11", port: 1234,       alias: null },
       { host: "battery-3.lan", port: LOCAL_PORT, alias: null },
     ]);
   });
@@ -38,10 +38,10 @@ describe("parseLocalHosts", () => {
     assert.deepEqual(parseLocalHosts("  "), []);
   });
   test("rejects malformed entries", () => {
-    assert.throws(() => parseLocalHosts("192.168.1.16:0"));
-    assert.throws(() => parseLocalHosts("192.168.1.16:99999"));
-    assert.throws(() => parseLocalHosts("http://192.168.1.16"));
-    assert.throws(() => parseLocalHosts("bad alias!@192.168.1.16"));
+    assert.throws(() => parseLocalHosts("192.0.2.10:0"));
+    assert.throws(() => parseLocalHosts("192.0.2.10:99999"));
+    assert.throws(() => parseLocalHosts("http://192.0.2.10"));
+    assert.throws(() => parseLocalHosts("bad alias!@192.0.2.10"));
     assert.throws(() => parseLocalHosts("host/path"));
   });
 });
@@ -68,11 +68,11 @@ describe("resolveSource", () => {
 });
 
 describe("buildLocalBattery", () => {
-  const b = buildLocalBattery(REAL, { basic: BASIC, date: DATE, alias: "Bat1" });
+  const b = buildLocalBattery(REAL, { basic: BASIC, date: DATE, alias: "pack-a" });
 
   test("identity and model", () => {
     assert.equal(b.sn, "000000000000000001");
-    assert.equal(b.alias, "Bat1");
+    assert.equal(b.alias, "pack-a");
     assert.equal(b.model, "FLB48314TG1");
     assert.equal(b.status, "NM");
   });
@@ -192,11 +192,11 @@ describe("FelicityClient local and hybrid sources", () => {
     cmds.map((c) => c === LOCAL_COMMANDS.REAL ? { ...REAL, DevSN: sn } : c === LOCAL_COMMANDS.DATE ? DATE : BASIC);
 
   test("local mode needs no cloud account", async () => {
-    const client = new FelicityClient({ localHosts: "Bat1@10.0.0.2", ttl: 0, _localQuery: answer("SN1"), ...stores() });
+    const client = new FelicityClient({ localHosts: "pack-a@10.0.0.2", ttl: 0, _localQuery: answer("SN1"), ...stores() });
     assert.equal(client.source, "local");
     const { batteries } = await client.getBatteries();
     assert.equal(batteries.length, 1);
-    assert.equal(batteries[0].alias, "Bat1");
+    assert.equal(batteries[0].alias, "pack-a");
     assert.equal(batteries[0].bmsFirmware, "204");
     assert.ok(batteries[0].reportSeenAt);
   });
@@ -237,13 +237,13 @@ describe("FelicityClient local and hybrid sources", () => {
   test("hybrid: live values from the dongle, names and counters from the cloud", async () => {
     const client = new FelicityClient({
       user: "u", pass: "p", localHosts: "10.0.0.2", ttl: 0,
-      _localQuery: answer("SN1"), _fetch: cloudFetch([{ sn: "SN1", alias: "Bat1" }, { sn: "SN2", alias: "Bat2" }]) as never,
+      _localQuery: answer("SN1"), _fetch: cloudFetch([{ sn: "SN1", alias: "pack-a" }, { sn: "SN2", alias: "pack-b" }]) as never,
       ...stores(),
     });
     assert.equal(client.source, "hybrid");
     const { batteries } = await client.getBatteries();
     const b1 = batteries.find((b) => b.sn === "SN1")!;
-    assert.equal(b1.alias, "Bat1");
+    assert.equal(b1.alias, "pack-a");
     assert.equal(b1.model, "FLB48314TG1-H");
     assert.equal(b1.soc, 30);              // dongle, not the cloud's 12
     assert.equal(b1.batCycleIndex, 108);   // dongle
@@ -254,13 +254,13 @@ describe("FelicityClient local and hybrid sources", () => {
 
   test("hybrid: keeps working on local data when the cloud fails", async () => {
     const client = new FelicityClient({
-      user: "u", pass: "p", localHosts: "Bat1@10.0.0.2", ttl: 0,
+      user: "u", pass: "p", localHosts: "pack-a@10.0.0.2", ttl: 0,
       _localQuery: answer("SN1"), _fetch: cloudFetch([], { fail: () => true }) as never,
       ...stores(),
     });
     const { batteries } = await client.getBatteries();
     assert.equal(batteries.length, 1);
-    assert.equal(batteries[0].alias, "Bat1");
+    assert.equal(batteries[0].alias, "pack-a");
     assert.equal(batteries[0].soc, 30);
   });
 });

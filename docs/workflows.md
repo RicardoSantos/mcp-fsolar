@@ -31,11 +31,17 @@ cp .env.example .env
 # edit .env with your credentials
 ```
 
-Minimum required:
+Minimum required (cloud):
 ```
 FELICITY_USER=you@example.com
 FELICITY_PASS=yourpassword
 ```
+
+Or read the batteries' Wi-Fi dongles directly on the LAN (no account needed; add the credentials above too for `hybrid`):
+```
+FELICITY_LOCAL_HOSTS=pack-a@192.0.2.10,pack-b@192.0.2.11
+```
+See [Local mode](../README.md#local-mode-lan).
 
 ### Step 2: start the server
 
@@ -86,6 +92,8 @@ import { FelicityClient, createServer, startPoller } from 'fsolar-mcp';
 const client = new FelicityClient({
   user: process.env.FELICITY_USER!,
   pass: process.env.FELICITY_PASS!,
+  // optional: read the dongles on the LAN too (source becomes "hybrid")
+  // localHosts: process.env.FELICITY_LOCAL_HOSTS,
 });
 
 const { httpServer, close, setPollError } = createServer(client, {

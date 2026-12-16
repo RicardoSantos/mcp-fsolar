@@ -333,7 +333,7 @@ interface Battery {
   dischargeCurrLimit: number | null  // max discharge current (A)
 
   // BMS lifecycle counters
-  batCycleIndex:        number | null  // total charge cycles
+  batCycleIndex:        number | null  // total charge cycles (BMS counter; `loopCount` on firmware 204+)
   batFullCount:         number | null  // times reached full charge
   batUnderVoltageCount: number | null  // under-voltage events
   warningCount:         number

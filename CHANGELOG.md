@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.4.2] — 2026-12-16
+
+### Fixed
+- `Battery.batCycleIndex` was always `null` on newer BMS firmware (e.g. 204), which reports the BMS cycle counter as `loopCount` instead of `batCycleIndex`. It now falls back to `loopCount`.
+- `get_lifetime_stats` (MCP) no longer shows `0` cycles used when the firmware does not report a cycle count; it says so instead. The REST `/lifetime-stats` response is unchanged.
+
 ## [1.4.1] — 2026-12-15
 
 ### Added

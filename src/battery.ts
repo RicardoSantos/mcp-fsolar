@@ -153,7 +153,8 @@ export function buildBattery(device: Record<string, unknown>, snap: Record<strin
     dischargeVoltLimit:   parseFloat(String(snap.BMSLDVolt ?? "0"))             || null,
     chargeCurrLimit:      parseFloat(String(snap.BMSLCCurr ?? "0"))             || null,
     dischargeCurrLimit:   parseFloat(String(snap.BMSLDCurr ?? snap.bmsldcurr ?? "0")) || null,
-    batCycleIndex:        nullableInt(snap.batCycleIndex        as string | number | null | undefined),
+    // Newer BMS firmware (e.g. 204) reports the cycle counter as `loopCount`; batCycleIndex stays null.
+    batCycleIndex:        nullableInt((snap.batCycleIndex ?? snap.loopCount) as string | number | null | undefined),
     batFullCount:         nullableInt(snap.batFullCount         as string | number | null | undefined),
     batUnderVoltageCount: nullableInt(snap.batUnderVoltageCount as string | number | null | undefined),
     warningCount:         nullableInt(snap.warningCount as string | number | null | undefined) ?? 0,

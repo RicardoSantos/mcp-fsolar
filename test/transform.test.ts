@@ -197,3 +197,9 @@ test("remainingKwh: stays 0 when reported 0 and no ratedEnergy to fall back on",
   const b = buildBattery(DEVICE, { ...SNAP, battSoc: "96", remainingBatteryEnergy1: "0", ratedEnergy: undefined });
   assert.equal(b.remainingKwh, 0);
 });
+
+test("batCycleIndex: falls back to loopCount (BMS firmware 204+)", () => {
+  assert.equal(buildBattery(DEVICE, { ...SNAP, batCycleIndex: null, loopCount: 108 }).batCycleIndex, 108);
+  assert.equal(buildBattery(DEVICE, { ...SNAP, batCycleIndex: "150", loopCount: 108 }).batCycleIndex, 150);
+  assert.equal(buildBattery(DEVICE, { ...SNAP, batCycleIndex: null, loopCount: null }).batCycleIndex, null);
+});

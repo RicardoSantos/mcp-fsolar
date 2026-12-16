@@ -425,13 +425,14 @@ export function createServer(client: FelicityClient, opts: ServerOptions = {}): 
       const targets = filterBatteries(batteries, id);
       if (id && !targets.length) return textContent(`Battery '${id}' not found.`);
       const lines = targets.map((bat) => {
-        const cycles    = bat.batCycleIndex ?? 0;
-        const pct       = Math.round(cycles / LFP_NOMINAL_CYCLES * 100);
-        const remaining = LFP_NOMINAL_CYCLES - cycles;
+        const cycles    = bat.batCycleIndex;
+        const cycleText = cycles == null
+          ? `  Cycles used: not reported by this BMS firmware\n`
+          : `  Cycles used: ${cycles} / ${LFP_NOMINAL_CYCLES} (${Math.round(cycles / LFP_NOMINAL_CYCLES * 100)}%)\n` +
+            `  Cycles remaining (est.): ${LFP_NOMINAL_CYCLES - cycles}\n`;
         return (
           `${bat.alias}\n` +
-          `  Cycles used: ${cycles} / ${LFP_NOMINAL_CYCLES} (${pct}%)\n` +
-          `  Cycles remaining (est.): ${remaining}\n` +
+          cycleText +
           `  Full charges: ${bat.batFullCount ?? "N/A"}  Under-voltage events: ${bat.batUnderVoltageCount ?? "N/A"}  Warnings: ${bat.warningCount}`
         );
       });

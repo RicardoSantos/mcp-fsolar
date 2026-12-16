@@ -78,7 +78,7 @@ export interface Battery {
 }
 
 // The cloud uses "" and "65535" (0xFFFF) for "no value".
-function versionOrNull(v: unknown): string | null {
+export function versionOrNull(v: unknown): string | null {
   if (v == null) return null;
   const s = String(v).trim();
   return s === "" || s === "65535" ? null : s;
@@ -92,6 +92,18 @@ export function groupCellsByModule(cellVoltages: number[]): Map<number, number[]
     moduleMap.get(mod)!.push(v);
   });
   return moduleMap;
+}
+
+/** Per-module breakdown (4 cells each); module N takes the Nth temperature probe. */
+export function buildModules(cells: number[], cellTemps: number[]): BatteryModule[] {
+  return [...groupCellsByModule(cells).entries()].map(([mod, mc]) => ({
+    index: mod,
+    cells: mc,
+    temp:  cellTemps[mod - 1] ?? null,
+    min:   Math.min(...mc),
+    max:   Math.max(...mc),
+    delta: Math.max(...mc) - Math.min(...mc),
+  }));
 }
 
 export function buildBattery(device: Record<string, unknown>, snap: Record<string, unknown>): Battery {
@@ -141,14 +153,7 @@ export function buildBattery(device: Record<string, unknown>, snap: Record<strin
     cellDelta,
     maxCellNum,
     minCellNum,
-    modules: [...groupCellsByModule(cells).entries()].map(([mod, mc]) => ({
-      index: mod,
-      cells: mc,
-      temp:  cellTemps[mod - 1] ?? null,
-      min:   Math.min(...mc),
-      max:   Math.max(...mc),
-      delta: Math.max(...mc) - Math.min(...mc),
-    })),
+    modules: buildModules(cells, cellTemps),
     chargeVoltLimit:      parseFloat(String(snap.BMSLCVolt ?? "0"))             || null,
     dischargeVoltLimit:   parseFloat(String(snap.BMSLDVolt ?? "0"))             || null,
     chargeCurrLimit:      parseFloat(String(snap.BMSLCCurr ?? "0"))             || null,

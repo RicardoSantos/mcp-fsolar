@@ -68,12 +68,15 @@ export function startPoller(
     dailyEnergyStore?: DailyEnergyStore;
     hookStore?:        HookStore;
     onTick?:           (err: Error | null, batteries?: Battery[]) => void;
+    /** Poll interval; defaults to FELICITY_POLL_MS (30 s). */
+    pollMs?:           number;
   } = {}
 ): { stop(): void } {
   const snapshotStore   = opts.snapshotStore   ?? _defaultSnapshotStore;
   const dailyEnergyStore = opts.dailyEnergyStore ?? _defaultDailyEnergyStore;
   const hookStore       = opts.hookStore       ?? _defaultHookStore;
   const onTick          = opts.onTick;
+  const pollMs          = opts.pollMs ?? POLL_MS;
 
   let _tickRunning       = false;
   let _consecutiveErrors = 0;
@@ -108,7 +111,7 @@ export function startPoller(
       onTick?.(null, batteries);
     } catch (err: unknown) {
       _consecutiveErrors++;
-      const delayMs = Math.min(POLL_BACKOFF_MAX_MS, POLL_MS * Math.pow(2, _consecutiveErrors - 1));
+      const delayMs = Math.min(POLL_BACKOFF_MAX_MS, pollMs * Math.pow(2, _consecutiveErrors - 1));
       _backoffUntil = Date.now() + delayMs;
       onTick?.(err as Error);
       logger.error("tick error", { err: (err as Error).message, consecutiveErrors: _consecutiveErrors, backoffMs: delayMs });
@@ -118,7 +121,7 @@ export function startPoller(
   }
 
   tick();
-  const tickInterval      = setInterval(tick, POLL_MS);
+  const tickInterval      = setInterval(tick, pollMs);
   // Webhook SNAPSHOT events fire on their own slower cadence
   const telemetryInterval = setInterval(_emitWebhookSnapshot, TELEMETRY_MS);
 

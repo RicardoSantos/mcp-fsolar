@@ -1,5 +1,5 @@
 name: "mcp-fsolar"
-version: "1.0.38"
+version: "1.5.0"
 slug: "mcp_fsolar"
 description: "Felicity Solar battery bridge — live BMS data as REST API and SSE stream"
 url: "https://github.com/RicardoSantos/mcp-fsolar"
@@ -25,6 +25,7 @@ map:
 options:
   felicity_user: ""
   felicity_pass: ""
+  local_hosts: ""
   api_host: ""
   port: 3010
   poll_ms: 30000
@@ -38,8 +39,10 @@ options:
   daily_days: 90
 
 schema:
-  felicity_user: str
-  felicity_pass: password
+  felicity_user: str?
+  felicity_pass: password?
+  local_hosts: str?
+  source: "list(cloud|local|hybrid)?"
   api_host: str?
   port: "int(1024,65535)"
   poll_ms: "int(5000,300000)"

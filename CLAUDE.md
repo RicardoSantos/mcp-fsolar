@@ -52,6 +52,7 @@ src/
   state.ts         startPoller, readState, snapshotEmitter
   store.ts         SnapshotStore, BatterySnapshotStore, DailySnapshotStore
   battery.ts       buildBattery — raw Felicity API → typed Battery
+  local.ts         LAN dongle reader (TCP 53970, read-only commands) → typed Battery; source selection
   cache.ts         MemoryCacheAdapter, CacheAdapter interface
 test/
   cache.test.ts      MemoryCacheAdapter unit tests
@@ -68,6 +69,7 @@ test/
   server.test.ts     createServer HTTP route correctness and auth enforcement
   state.test.ts      startPoller, readState, snapshotEmitter unit tests
   soc.test.ts        ocvSoc, computeSocEstimates (confidence, peer drift)
+  local.test.ts      host parsing, source selection, dongle protocol (fake server), local/hybrid client
   config.test.ts     environment variable parsing and validation
   security.test.ts   Live HTTP security suite (auth, CORS, SSRF, rate limiting, webhooks)
 ```
@@ -163,8 +165,10 @@ throw new AppError("not found", 404);
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `FELICITY_USER` | — | Felicity cloud username (required) |
-| `FELICITY_PASS` | — | Felicity cloud password (required) |
+| `FELICITY_USER` | — | Felicity cloud username (required for `cloud`/`hybrid`) |
+| `FELICITY_PASS` | — | Felicity cloud password (required for `cloud`/`hybrid`) |
+| `FELICITY_LOCAL_HOSTS` | — | Battery Wi-Fi dongles on the LAN, `[alias@]host[:port],…` (TCP 53970); parsed by `parseLocalHosts()` |
+| `FELICITY_SOURCE` | derived | `cloud` / `local` / `hybrid`; resolved by `resolveSource()` |
 | `FELICITY_API_KEY` | — | Bearer token for the REST API (optional) |
 | `FELICITY_API_HOST` | international Shine API host | Felicity cloud API host (regional node); hostname or `https://` URL, validated by `resolveApiBaseUrl()` |
 | `FELICITY_PORT` | `3010` | HTTP listen port |

@@ -8,18 +8,21 @@ Runs the **mcp-fsolar** battery bridge server inside Home Assistant Supervisor. 
 
 ## Prerequisites
 
-- Felicity Solar account credentials (the same email + password used in the Felicity app)
+- Felicity Solar account credentials (the same email + password used in the Felicity app), and/or
+- The LAN addresses of the batteries' Wi-Fi dongles, for local mode (data every ~5 s, no cloud needed)
 - The **ha-fsolar** Lovelace cards installed via HACS (optional but recommended)
 
 ## Configuration
 
 | Option | Required | Default | Description |
 |---|---|---|---|
-| `felicity_user` | ✅ | — | Felicity cloud account email |
-| `felicity_pass` | ✅ | — | Felicity cloud account password |
+| `felicity_user` | cloud / hybrid | — | Felicity cloud account email |
+| `felicity_pass` | cloud / hybrid | — | Felicity cloud account password |
+| `local_hosts` | local / hybrid | — | Battery Wi-Fi dongles, e.g. `Bat1@192.168.1.16,Bat2@192.168.1.18` (port 53970). The dongles may handle only one client at a time: don't also point another integration at them |
+| `source` | | derived | `cloud`, `local` or `hybrid`. Empty: hybrid with both credentials and hosts, local with hosts only, cloud otherwise |
 | `api_host` | | international node | Felicity cloud API host for your region (leave empty unless Felicity moved your account to a regional node) |
 | `port` | | 3010 | TCP port exposed on the host |
-| `poll_ms` | | 30 000 | How often to poll the Felicity cloud (ms) |
+| `poll_ms` | | 30 000 | Poll interval (ms). Set 5 000 for local / hybrid |
 | `api_key` | | — | If set, REST requests must include `Authorization: Bearer <key>` |
 | `cors_origin` | | — | Allowed CORS origin (e.g. `http://homeassistant.local:8123`). Defaults to localhost only. |
 | `rate_limit` | | 60 | Max REST requests per IP per minute (0 = disabled) |

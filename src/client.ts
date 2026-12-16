@@ -5,6 +5,8 @@ import { snapshotStore as _defaultSnapshotStore,
          type BatterySnapshot }                                                from "./store";
 import { buildBattery, BATTERY_DEVICE_TYPE }                                   from "./battery";
 import { MemoryCacheAdapter, type CacheAdapter }                               from "./cache";
+import { LOCAL_COMMANDS, buildLocalBattery, parseLocalHosts, queryDongle,
+         type DataSource, type LocalCommand, type LocalHost }                  from "./local";
 import { logger }                                                              from "./logger";
 import type { Battery }                                                        from "./battery";
 import type { BatterySnapshotStore, DailySnapshotStore, BalanceTrend }        from "./store";
@@ -23,8 +25,9 @@ export interface BatteryResult {
 }
 
 export interface FelicityClientOptions {
-  user:                string;
-  pass:                string;
+  /** Felicity cloud login. Required unless `source` is `"local"`. */
+  user?:               string;
+  pass?:               string;
   cache?:              CacheAdapter;
   ttl?:                number;
   snapshotStore?:      BatterySnapshotStore;
@@ -35,8 +38,34 @@ export interface FelicityClientOptions {
    * Login and all data calls use this same host — tokens are not valid across nodes.
    */
   apiHost?: string;
+  /**
+   * Battery Wi-Fi dongles to read directly on the LAN (TCP 53970, ~5 s fresh data).
+   * Array, or the `FELICITY_LOCAL_HOSTS` string form `[alias@]host[:port],...`.
+   */
+  localHosts?: LocalHost[] | string;
+  /**
+   * Where data comes from: `"cloud"` (default without localHosts), `"local"`
+   * (dongles only, no cloud account) or `"hybrid"` (dongles for live data, the
+   * cloud for names/model/counters and for any battery whose dongle does not
+   * answer). Defaults to `"hybrid"` when both localHosts and credentials are
+   * given, `"local"` when only localHosts are.
+   */
+  source?: DataSource;
   /** Internal: override HTTP transport (for testing). */
   _fetch?: typeof felicityRequest;
+  /** Internal: override the dongle transport (for testing). */
+  _localQuery?: typeof queryDongle;
+}
+
+/** In hybrid mode the cloud only adds names and counters; it changes every 5 min at most. */
+const HYBRID_CLOUD_REFRESH_MS = 60_000;
+/** Firmware versions are re-read from each dongle this often. */
+const LOCAL_BASIC_REFRESH_MS  = 10 * 60_000;
+
+interface LocalState {
+  battery:  Battery | null;
+  basic:    Record<string, unknown> | null;
+  basicAt:  number;
 }
 
 interface ApiResponse {
@@ -57,10 +86,20 @@ export class FelicityClient {
   private _snapshotStore:      BatterySnapshotStore;
   private _dailySnapshotStore: DailySnapshotStore;
   private _reportSeen = new Map<string, { dataTime: string; at: string }>();
+  private _source:             DataSource;
+  private _localHosts:         LocalHost[];
+  private _localQuery:         typeof queryDongle;
+  private _local     = new Map<string, LocalState>();
+  private _cloudLast: Battery[] | null = null;
+  private _cloudAt    = 0;
 
-  constructor({ user, pass, cache, ttl = 30, snapshotStore, dailySnapshotStore, apiHost, _fetch = felicityRequest }: FelicityClientOptions) {
-    this._user               = user;
-    this._pass               = pass;
+  constructor({ user, pass, cache, ttl = 30, snapshotStore, dailySnapshotStore, apiHost, localHosts, source, _fetch = felicityRequest, _localQuery = queryDongle }: FelicityClientOptions) {
+    this._user               = user ?? "";
+    this._pass               = pass ?? "";
+    this._localHosts         = typeof localHosts === "string" ? parseLocalHosts(localHosts) : (localHosts ?? []);
+    this._source             = source ?? (this._localHosts.length === 0 ? "cloud" : this._user.trim() ? "hybrid" : "local");
+    if (this._source !== "cloud" && this._localHosts.length === 0) throw new Error(`FelicityClient: source "${this._source}" needs localHosts`);
+    this._localQuery         = _localQuery;
     this._cache              = cache ?? new MemoryCacheAdapter();
     this._ttl                = ttl;
     this._fetch              = _fetch;
@@ -90,7 +129,105 @@ export class FelicityClient {
 
   // ── Fetch ─────────────────────────────────────────────────────────────────
 
+  /** Where this client reads battery data from. */
+  get source(): DataSource { return this._source; }
+
   private async _fetchAll(): Promise<Battery[]> {
+    if (this._source === "local")  return this._sorted(await this._fetchLocal(true));
+    if (this._source === "hybrid") return this._sorted(await this._fetchHybrid());
+    return this._fetchCloud();
+  }
+
+  private _sorted(batteries: Battery[]): Battery[] {
+    return batteries.sort((a, b) => a.alias.localeCompare(b.alias));
+  }
+
+  // ── Local (LAN dongles) ───────────────────────────────────────────────────
+
+  private _localKey(h: LocalHost): string { return `${h.host}:${h.port}`; }
+
+  /**
+   * Reads every dongle. A dongle that does not answer keeps its last reading when
+   * `keepLast` is set: its report time then stops moving, so stale-data detection
+   * (reportSeenAt) flags it. Throws only when no dongle has ever answered.
+   */
+  private async _fetchLocal(keepLast: boolean): Promise<Battery[]> {
+    const errors: string[] = [];
+    const results = await Promise.all(this._localHosts.map(async (h): Promise<Battery | null> => {
+      const key   = this._localKey(h);
+      const state = this._local.get(key) ?? { battery: null, basic: null, basicAt: 0 };
+      const wantBasic = Date.now() - state.basicAt >= LOCAL_BASIC_REFRESH_MS;
+      const cmds: LocalCommand[] = [LOCAL_COMMANDS.REAL, LOCAL_COMMANDS.DATE];
+      if (wantBasic) cmds.push(LOCAL_COMMANDS.BASIC);
+      try {
+        const [real, date, basic] = await this._localQuery(h.host, h.port, cmds);
+        if (wantBasic && basic) { state.basic = basic; state.basicAt = Date.now(); }
+        state.battery = buildLocalBattery(real, { basic: state.basic, date, alias: h.alias });
+        this._local.set(key, state);
+        return state.battery;
+      } catch (err) {
+        errors.push((err as Error).message);
+        logger.warn("local battery read failed", { host: key, err: (err as Error).message });
+        return keepLast ? state.battery : null;
+      }
+    }));
+    const batteries = results.filter((b): b is Battery => b != null);
+    if (!batteries.length && keepLast) throw new Error(`No battery dongle answered: ${errors.join("; ")}`);
+    return batteries.map((b) => ({ ...b }));
+  }
+
+  // ── Hybrid ────────────────────────────────────────────────────────────────
+
+  private async _cloudForHybrid(): Promise<Battery[] | null> {
+    if (this._cloudLast && Date.now() - this._cloudAt < HYBRID_CLOUD_REFRESH_MS) return this._cloudLast;
+    try {
+      this._cloudLast = await this._fetchCloud();
+      this._cloudAt   = Date.now();
+    } catch (err) {
+      logger.warn("cloud read failed in hybrid mode; using local data", { err: (err as Error).message });
+    }
+    return this._cloudLast;
+  }
+
+  /**
+   * Live values from the dongles; alias, model, capacity and the counters only
+   * the cloud has, from the cloud. A battery whose dongle does not answer is
+   * taken from the cloud as is.
+   */
+  private async _fetchHybrid(): Promise<Battery[]> {
+    const [local, cloud] = await Promise.all([this._fetchLocal(false), this._cloudForHybrid()]);
+    if (!local.length && !cloud) throw new Error("Neither the battery dongles nor the Felicity cloud answered");
+    const aliasBySn = new Map(this._localHosts.flatMap((h) => {
+      const sn = this._local.get(this._localKey(h))?.battery?.sn;
+      return sn && h.alias ? [[sn, h.alias] as const] : [];
+    }));
+    const cloudBySn = new Map((cloud ?? []).map((b) => [b.sn, b]));
+    const merged = local.map((l): Battery => {
+      const c = cloudBySn.get(l.sn);
+      if (!c) return l;
+      const ratedEnergyKwh = c.ratedEnergyKwh ?? l.ratedEnergyKwh;
+      return {
+        ...l,
+        alias:                aliasBySn.get(l.sn) ?? c.alias,
+        model:                c.model || l.model,
+        capacityAh:           c.capacityAh || l.capacityAh,
+        ratedEnergyKwh,
+        remainingKwh:         ratedEnergyKwh ? ratedEnergyKwh * (l.soc / 100) : l.remainingKwh,
+        batFullCount:         l.batFullCount         ?? c.batFullCount,
+        batUnderVoltageCount: l.batUnderVoltageCount ?? c.batUnderVoltageCount,
+        batCycleIndex:        l.batCycleIndex        ?? c.batCycleIndex,
+        bmsFirmware:          l.bmsFirmware          ?? c.bmsFirmware,
+        wifiFirmware:         l.wifiFirmware         ?? c.wifiFirmware,
+      };
+    });
+    const seen = new Set(local.map((b) => b.sn));
+    for (const c of cloud ?? []) if (!seen.has(c.sn)) merged.push({ ...c });
+    return merged;
+  }
+
+  // ── Cloud ─────────────────────────────────────────────────────────────────
+
+  private async _fetchCloud(): Promise<Battery[]> {
     const PAGE_SIZE = 100;
     let retried = false;
     // eslint-disable-next-line no-constant-condition
@@ -142,7 +279,7 @@ export class FelicityClient {
   // ── Public API ────────────────────────────────────────────────────────────
 
   async getBatteries(): Promise<BatteriesResult> {
-    const CACHE_KEY = `batteries:${this._user}`;
+    const CACHE_KEY = this._source === "cloud" ? `batteries:${this._user}` : `batteries:${this._source}:${this._user}`;
     const cached    = await this._cache.get(CACHE_KEY);
     if (cached) return { ...cached, fromCache: true, trend: this._snapshotStore.getAllTrends(cached.batteries) };
 

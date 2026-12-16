@@ -785,14 +785,16 @@ The `alert` event is diff-based: it fires immediately when a new alert code appe
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `FELICITY_USER` | Yes | — | Felicity Solar account email |
-| `FELICITY_PASS` | Yes | — | Felicity Solar account password |
+| `FELICITY_USER` | Cloud / hybrid | — | Felicity Solar account email |
+| `FELICITY_PASS` | Cloud / hybrid | — | Felicity Solar account password |
+| `FELICITY_LOCAL_HOSTS` | Local / hybrid | — | Battery Wi-Fi dongles to read on the LAN: comma-separated `[alias@]host[:port]`, e.g. `Bat1@192.168.1.16,Bat2@192.168.1.18`. Port defaults to `53970`. See [Local mode](#local-mode-lan) |
+| `FELICITY_SOURCE` | No | derived | `cloud`, `local` or `hybrid`. Unset: `cloud` without `FELICITY_LOCAL_HOSTS`, `hybrid` with hosts and credentials, `local` with hosts only |
 | `FELICITY_API_HOST` | No | international Shine API host | Felicity cloud API host for your region (bare hostname or `https://` URL). Login and all data calls use this host; plain `http`, paths and embedded credentials are rejected at startup |
 | `FELICITY_PORT` | No | `3010` | HTTP server port |
 | `FELICITY_API_KEY` | No | — | If set, all REST + MCP SSE requests must supply `Authorization: Bearer <key>` or `X-API-Key: <key>` |
 | `FELICITY_CORS_ORIGIN` | No | localhost origins only | Allowed CORS origin. Set to `*` to open fully, or an explicit origin to lock down |
 | `FELICITY_RATE_LIMIT` | No | `60` | Max REST requests per minute per IP. Set to `0` to disable |
-| `FELICITY_POLL_MS` | No | `30000` | Felicity API poll interval (ms) |
+| `FELICITY_POLL_MS` | No | `30000` (cloud) / `5000` (local, hybrid) | Poll interval (ms) |
 | `FELICITY_TOKEN_TTL_H` | No | `6` | Felicity auth token lifetime in hours before proactive refresh |
 | `FELICITY_LOW_SOC_PCT` | No | `20` | SOC % threshold that triggers the `low_soc` webhook event |
 | `FELICITY_TARIFF_KWH` | No | — | Electricity tariff in currency/kWh used by the `get_cost_savings` MCP tool |
@@ -802,6 +804,30 @@ The `alert` event is diff-based: it fires immediately when a new alert code appe
 | `FELICITY_SNAPSHOT_DAYS` | No | `3` | Intra-day snapshot retention (days) |
 | `FELICITY_DAILY_DAYS` | No | `90` | Daily snapshot retention (days) |
 | `SNAPSHOT_DIR` | No | `os.tmpdir()` | Directory for all persisted JSON files: `battery-snapshots.json`, `battery-daily.json`, `battery-state.json`, `battery-energy.json`, `battery-hooks.json`, `battery-hook-cooldowns.json`, `battery-hook-retries.json` |
+
+### Local mode (LAN)
+
+Each Felicity battery has a Wi-Fi dongle that answers on TCP port `53970` of your LAN. Reading it directly gives fresh data every ~5 s instead of the cloud's 5-minute reports, and works without internet or a Felicity account.
+
+| Source | What it reads |
+|---|---|
+| `cloud` (default) | Felicity cloud only — unchanged behaviour |
+| `local` | The dongles only. No cloud account needed. Alias defaults to the serial number unless set in `FELICITY_LOCAL_HOSTS` |
+| `hybrid` | Live values from the dongles; alias, exact model, rated energy and counters only the cloud has, from the cloud (refreshed every 60 s). A battery whose dongle does not answer is taken from the cloud. If the cloud fails, local data keeps flowing |
+
+```bash
+FELICITY_LOCAL_HOSTS=Bat1@192.168.1.16,Bat2@192.168.1.18,Bat3@192.168.1.19 npx fsolar-mcp
+```
+
+- **Finding the dongles:** look in your router's DHCP leases for hostnames `FLS_BL602-…`, or for the battery serial numbers. Give them fixed leases.
+- **Same `Battery` shape:** every tool, REST route, alert and webhook works unchanged. Local-only data: `bmsState` is the BMS state register (`Bstate`); `warningCount` counts the active warning bits. `batFullCount` / `batUnderVoltageCount` are only available from the cloud (`hybrid`). `reportFreqSec` is `null`.
+- **Models:** field mapping verified on the FLB48314TG1(-H). Other Felicity batteries that speak the same protocol are read with the same mapping; their model shows as `Felicity <Type>/<SubType>` and `capacityAh` is the BMS capacity class, which can be larger than the nameplate (e.g. 350 Ah for a 314 Ah pack). Use `hybrid` to get the cloud's nameplate values.
+- **A dongle that stops answering** keeps its last reading in `local` mode; its report time stops moving, so the `stale_data` alert fires.
+- **One reader per dongle:** the dongles may handle only one client at a time. Don't point several programs at the same dongle — let this server read it and have other tools use its REST API or SSE stream.
+- **Read-only:** only the three read commands (`get dev real infor`, `get dev basice infor`, `get Date`) are ever sent.
+- **Security:** port `53970` has no authentication. Each battery also keeps its own Wi-Fi access point (default password `12345678`) even when joined to your network, and Felicity has confirmed it cannot be disabled. Anyone within Wi-Fi range of the batteries can read the same data.
+
+Protocol credits: [`mxbode/Felicitysolar-FLA48300-WiFi-Readout`](https://github.com/mxbode/Felicitysolar-FLA48300-WiFi-Readout) (command and port) and [`fabiomatavelli/ha-felicity-solar-local`](https://github.com/fabiomatavelli/ha-felicity-solar-local) (field mapping). This is an independent implementation.
 
 ---
 

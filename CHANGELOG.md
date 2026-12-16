@@ -7,6 +7,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-16
+
+### Added
+- **Local mode:** read each battery's Wi-Fi dongle directly on the LAN (TCP 53970), with fresh data every ~5 s instead of the cloud's 5-minute reports, and without internet or a Felicity account. Configure with `FELICITY_LOCAL_HOSTS=[alias@]host[:port],…`.
+- **Data source selection:** `FELICITY_SOURCE` = `cloud` | `local` | `hybrid`. Hybrid takes live values from the dongles and alias, exact model, rated energy and cloud-only counters from the cloud; a battery whose dongle does not answer comes from the cloud, and local data keeps flowing if the cloud fails. Unset keeps today's cloud-only behaviour unless local hosts are configured.
+- `FelicityClient` options `localHosts` and `source`, and a `source` getter. `user`/`pass` are now optional when `source` is `"local"`.
+- Library exports: `parseLocalHosts()`, `resolveSource()`, `queryDongle()`, `buildLocalBattery()`, `LOCAL_COMMANDS`, `LOCAL_PORT`, `LOCAL_KNOWN_MODELS`, `LOCAL_POLL_MS_DEFAULT`, types `LocalHost`, `DataSource`.
+- `startPoller()` option `pollMs` (defaults to `FELICITY_POLL_MS`, as before).
+- Add-on: `local_hosts` and `source` options; `felicity_user` / `felicity_pass` become optional for local mode. Add-on version now follows the package version (1.5.0).
+
+### Changed
+- `FELICITY_POLL_MS` defaults to 5 s when reading dongles (`local`/`hybrid`); cloud-only stays 30 s.
+- Only the dongle's read commands are ever sent; the port has no authentication. See README § "Local mode (LAN)" for the security notes (each battery keeps its own Wi-Fi access point).
+
 ## [1.4.2] — 2026-12-16
 
 ### Fixed

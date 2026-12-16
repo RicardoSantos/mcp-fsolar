@@ -41,6 +41,11 @@ export { FelicityClient,
          type FelicityClientOptions, type BatteriesResult, type BatteryResult } from "./src/client";
 export { resolveApiBaseUrl } from "./src/http";
 
+// Local (LAN) dongle source
+export { parseLocalHosts, resolveSource, queryDongle, buildLocalBattery,
+         LOCAL_COMMANDS, LOCAL_PORT, LOCAL_KNOWN_MODELS, LOCAL_POLL_MS_DEFAULT,
+         type LocalHost, type LocalCommand, type DataSource } from "./src/local";
+
 // SOC estimates (voltage / peer based — alongside, never replacing, the BMS SOC)
 export { computeSocEstimates, ocvSoc, LFP_OCV_CURVE, SocConfidence,
          type BatterySocEstimate, type SocEstimateOptions, type OcvPoint } from "./src/soc";

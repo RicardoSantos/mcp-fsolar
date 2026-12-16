@@ -17,6 +17,7 @@ import { snapshotStore as _defaultSnapshotStore,
          dailyEnergyStore as _defaultDailyEnergyStore } from "./src/store";
 import { hookStore     as _defaultHookStore     } from "./src/hooks";
 import { startPoller, snapshotEmitter, readState } from "./src/state";
+import { resolveSource, LOCAL_POLL_MS_DEFAULT } from "./src/local";
 import { computeHealth, computeAutonomy }         from "./src/compute";
 import { computeAlerts, computeEnergyHistory, mergeEnergyHistory,
          computeCellStats, computePowerStats }   from "./src/analyze";
@@ -872,8 +873,10 @@ export async function main(): Promise<void> {
     _defaultLogger.error("unhandled rejection", { reason: String(reason) });
   });
 
-  if (!process.env.FELICITY_USER?.trim() || !process.env.FELICITY_PASS?.trim()) {
-    _defaultLogger.error("missing credentials — set FELICITY_USER and FELICITY_PASS in .env or environment");
+  let sourceConfig: ReturnType<typeof resolveSource>;
+  try { sourceConfig = resolveSource(process.env); }
+  catch (err) {
+    _defaultLogger.error(`${(err as Error).message} — set FELICITY_USER/FELICITY_PASS and/or FELICITY_LOCAL_HOSTS in .env or environment`);
     process.exit(1);
   }
 
@@ -884,7 +887,8 @@ export async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const POLL_MS = intEnv("FELICITY_POLL_MS", 30000);
+  // The dongles refresh every ~5 s; the cloud every 5 min.
+  const POLL_MS = intEnv("FELICITY_POLL_MS", sourceConfig.source === "cloud" ? 30000 : LOCAL_POLL_MS_DEFAULT);
   const PORT    = intEnv("FELICITY_PORT",    3010);
 
   const serverOpts: ServerOptions = {
@@ -902,11 +906,14 @@ export async function main(): Promise<void> {
     cache,
     ttl:  POLL_MS / 1000,
     apiHost: apiBaseUrl,
+    source:     sourceConfig.source,
+    localHosts: sourceConfig.hosts,
   });
 
   const { httpServer, mcp, setPollError, close } = createServer(client, serverOpts);
 
   const poller = startPoller(client, {
+    pollMs: POLL_MS,
     onTick: (err, batteries) => {
       if (err) {
         setPollError(err);
@@ -932,7 +939,12 @@ export async function main(): Promise<void> {
     process.on("SIGINT",  shutdown);
 
     httpServer.listen(PORT, () => {
-      _defaultLogger.info("server started", { port: PORT, poll_s: POLL_MS / 1000, api: apiBaseUrl, version });
+      _defaultLogger.info("server started", {
+        port: PORT, poll_s: POLL_MS / 1000, source: sourceConfig.source,
+        ...(sourceConfig.source !== "local" && { api: apiBaseUrl }),
+        ...(sourceConfig.source !== "cloud" && { local: sourceConfig.hosts.map((h) => `${h.alias ? h.alias + "@" : ""}${h.host}:${h.port}`).join(",") }),
+        version,
+      });
     });
   }
 }

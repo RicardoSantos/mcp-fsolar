@@ -185,7 +185,8 @@ export const LOCAL_KNOWN_MODELS: Readonly<Record<string, { model: string; capaci
 // Bstate bits (same register the cloud calls bmsState).
 const BSTATE_DISCHARGING = 1 << 12;
 const BSTATE_CHARGING    = 1 << 13;
-const BSTATE_BALANCING   = 64;
+const BSTATE_BALANCING   = 64;      // assumed, unconfirmed (see BMS_BALANCING_BIT)
+const BSTATE_HEATING     = 1 << 14;
 
 function popcount(n: number): number {
   let c = 0;
@@ -277,5 +278,6 @@ export function buildLocalBattery(
     wifiFirmware:         versionOrNull(extra.basic?.version ?? extra.date?.version),
     bmsState:             bstate,
     isBalancing:          bstate != null && (bstate & BSTATE_BALANCING) !== 0,
+    isHeating:            bstate != null && (bstate & BSTATE_HEATING) !== 0,
   };
 }

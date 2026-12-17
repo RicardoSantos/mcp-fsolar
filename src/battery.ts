@@ -5,7 +5,13 @@ import { ChargingState }              from "./enums";
 export const BATTERY_DEVICE_TYPE = "BP";
 export const BMS_CHARGING_REG    = 1;
 export const BMS_DISCHARGING_REG = 2;
+/**
+ * Assumed balancing bit of `bmsState`. Not confirmed: Felicity does not document the
+ * register, and the bit is also set mid-charge with cells a few mV apart.
+ */
 export const BMS_BALANCING_BIT   = 64;
+/** Bit 14 of `bmsState`: the pack's heater is on. */
+export const BMS_HEATING_BIT     = 1 << 14;
 // CELLS_PER_MODULE is the one true hardware invariant — every BP-series module
 // board is wired for 4 cells, regardless of pack size. CELL_COUNT/MODULE_COUNT
 // describe the most common pack (16 cells / 4 modules) but are NOT enforced —
@@ -74,7 +80,13 @@ export interface Battery {
   /** Wi-Fi dongle firmware (e.g. "2.10"); null if absent */
   wifiFirmware?:        string | null;
   bmsState:             number | null;
+  /**
+   * Bit 6 of `bmsState`. Unconfirmed: this bit is also set mid-charge with the cells
+   * a few mV apart, so it may not mean active balancing. Use `cellDelta` for imbalance.
+   */
   isBalancing:          boolean;
+  /** Bit 14 of `bmsState`: the pack's heater is on (false when the state is unknown). */
+  isHeating?:           boolean;
 }
 
 // The cloud uses "" and "65535" (0xFFFF) for "no value".
@@ -173,5 +185,6 @@ export function buildBattery(device: Record<string, unknown>, snap: Record<strin
     wifiFirmware:         versionOrNull(snap.moduleVersion ?? device.moduleVersion),
     bmsState:             nullableInt(snap.bmsState as string | number | null | undefined),
     isBalancing:          snap.bmsState != null ? (parseInt(String(snap.bmsState), 10) & BMS_BALANCING_BIT) !== 0 : false,
+    isHeating:            snap.bmsState != null ? (parseInt(String(snap.bmsState), 10) & BMS_HEATING_BIT) !== 0 : false,
   };
 }

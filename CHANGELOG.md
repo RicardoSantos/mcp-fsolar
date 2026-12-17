@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- `Battery.isHeating` (optional) and the `BMS_HEATING_BIT` export: bit 14 of the BMS state register, set while the pack's heater is on. Read from both the cloud and the local dongles.
+
+### Changed
+- `isBalancing` / `BMS_BALANCING_BIT` are now documented as unconfirmed. Felicity does not document the register, and bit 6 is also set mid-charge with the cells a few mV apart, so it may not mean active balancing. Behaviour is unchanged; use `cellDelta` to judge imbalance.
+
 ## [1.5.1] — 2026-12-17
 
 ### Fixed

@@ -355,7 +355,8 @@ interface Battery {
   warningCount:         number
 
   // Metadata
-  isBalancing:   boolean        // bit 6 of bmsState — BMS actively balancing cells
+  isBalancing:   boolean        // bit 6 of bmsState — assumed balancing flag, unconfirmed (also set mid-charge)
+  isHeating?:    boolean        // bit 14 of bmsState — pack heater on
   bmsState:      number | null  // raw BMS state register
   dataTime:      string | null  // ISO timestamp of last Felicity API report
   reportFreqSec: number | null  // reporting interval (s)

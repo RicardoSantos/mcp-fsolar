@@ -151,6 +151,12 @@ test("isBalancing: false when bmsState is null", () => {
   assert.equal(buildBattery(DEVICE, { ...SNAP, bmsState: null }).isBalancing, false);
 });
 
+test("isHeating: bit 14 of bmsState", () => {
+  assert.equal(buildBattery(DEVICE, { ...SNAP, bmsState: String(16384 | 9152) }).isHeating, true);
+  assert.equal(buildBattery(DEVICE, { ...SNAP, bmsState: "9152" }).isHeating, false);
+  assert.equal(buildBattery(DEVICE, { ...SNAP, bmsState: null }).isHeating, false);
+});
+
 test("nullableInt: null for null input", () => {
   const b = buildBattery(DEVICE, { ...SNAP, batCycleIndex: null, batFullCount: undefined });
   assert.equal(b.batCycleIndex, null);

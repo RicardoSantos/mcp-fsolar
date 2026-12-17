@@ -493,7 +493,7 @@ This lets long-running analytics (e.g. battery lifetime, cycle tracking) read fr
 | `cellTemps`, `tempMax`, `tempMin` | `BtemList[0]` (first 4) | ÷ 10; `32767` / `65535` dropped |
 | `maxCellNum` / `minCellNum` | `BMaxMin[1]` | 0-based → +1 |
 | `chargeVoltLimit`, `dischargeVoltLimit`, `chargeCurrLimit`, `dischargeCurrLimit` | `BLVolCu` | ÷ 10 |
-| `bmsState`, `isBalancing`, `chargingState` | `Bstate` | same register as the cloud's `bmsState` (balancing bit `64`) |
+| `bmsState`, `isBalancing`, `isHeating`, `chargingState` | `Bstate` | same register as the cloud's `bmsState` (bit 12 discharging, 13 charging, 14 heating; balancing bit `64` unconfirmed) |
 | `batCycleIndex` | `BmsCnt` | as-is |
 | `status` | `Bfault` / `Bwarn` | `FL` if any fault bit, `AL` if any warning bit, else `NM` |
 | `warningCount` | `Bwarn` | number of set bits |
@@ -656,7 +656,8 @@ All non-obvious numeric literals in the package are named constants. This table 
 |---|---|---|---|
 | `BMS_CHARGING_REG` | `1` | register | `bmsChargingState` value → charging |
 | `BMS_DISCHARGING_REG` | `2` | register | `bmsChargingState` value → discharging |
-| `BMS_BALANCING_BIT` | `64` | bitmask | Bit 6 of `bmsState` — BMS is actively balancing cells |
+| `BMS_BALANCING_BIT` | `64` | bitmask | Bit 6 of `bmsState` — assumed balancing flag. **Unconfirmed:** it is also set mid-charge with cells a few mV apart; use `cellDelta` for imbalance |
+| `BMS_HEATING_BIT` | `16384` | bitmask | Bit 14 of `bmsState` — pack heater on (`isHeating`) |
 | `CELL_COUNT` | `16` | cells | Documents the common pack size (4 modules × 4 cells); **not enforced** — `buildBattery()` derives `Battery.modules` from the real reported cell count, so other pack sizes still get a correct breakdown |
 | `MODULE_COUNT` | `4` | — | Documents the common pack's module count; not enforced, see above |
 | `CELLS_PER_MODULE` | `4` | cells | The one real hardware invariant — every BP-series module board is wired for 4 cells regardless of pack size |

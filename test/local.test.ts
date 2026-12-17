@@ -103,6 +103,7 @@ describe("buildLocalBattery", () => {
     assert.equal(b.chargingState, ChargingState.STANDBY);
     assert.equal(b.bmsState, 960);
     assert.equal(b.isBalancing, true);
+    assert.equal(b.isHeating, false);
     assert.equal(b.batCycleIndex, 108);
     assert.equal(b.warningCount, 0);
     assert.equal(b.bmsFirmware, "204");

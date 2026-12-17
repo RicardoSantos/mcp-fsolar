@@ -225,8 +225,8 @@ describe("FelicityClient local and hybrid sources", () => {
   function cloudFetch(devices: { sn: string; alias: string }[], opts: { fail?: () => boolean } = {}) {
     return async (_m: string, path: string, body: Record<string, unknown>) => {
       if (opts.fail?.()) throw new Error("cloud down");
-      if (path === "/userlogin") return { code: 200, data: { token: "t" } };
-      if (path === "/device/list_device_all_type") {
+      if (path === "/app/base/userlogin") return { code: 200, data: { token: "t" } };
+      if (path === "/app/device/list_device_all_type") {
         return { code: 200, data: { dataList: devices.map((d) => ({ deviceSn: d.sn, alias: d.alias, deviceType: "BP", deviceModel: "FLB48314TG1-H", bpVersion: "204" })) } };
       }
       const sn = body.deviceSn as string;

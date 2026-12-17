@@ -9,7 +9,19 @@ export const RSA_PUB = Buffer.from(
 
 /** Default Felicity (Shine app) cloud API host — used when no override is configured. */
 export const API_HOST           = Buffer.from("c2hpbmUtYXBpLmZlbGljaXR5c29sYXIuY29t", "base64").toString();
+/** European Shine API host. Accounts moved to the EU site can only log in here. */
+export const EU_API_HOST        = "shine-api-eu.felicitysolar.com";
+/**
+ * Fsolar app version this client presents. Since the December 2026 server upgrade, the
+ * cloud rejects logins from older app versions ("please update your app").
+ */
+export const APP_VERSION        = "4.1.13";
 export const REQUEST_TIMEOUT_MS = 10_000;
+
+/** Region ("Node" header) the app sends for a base URL: `EU` for the European host, else `INT`. */
+export function apiNodeFor(baseUrl: string): "EU" | "INT" {
+  return new URL(baseUrl).hostname === EU_API_HOST ? "EU" : "INT";
+}
 export const TOKEN_TTL_MS       = intEnv("FELICITY_TOKEN_TTL_H", 6) * 3_600_000;
 
 /**
@@ -46,12 +58,14 @@ export async function felicityRequest(
   urlPath:  string,
   body?:    unknown,
   token?:   string | null,
-  baseUrl:  string = resolveApiBaseUrl(process.env.FELICITY_API_HOST)
+  baseUrl:  string = resolveApiBaseUrl(process.env.FELICITY_API_HOST),
+  headers:  Record<string, string> = {},
 ): Promise<unknown> {
   const payload = body ? JSON.stringify(body) : undefined;
   const resp = await fetch(`${baseUrl}${urlPath}`, {
     method,
     headers: {
+      ...headers,
       ...(payload ? { "Content-Type": "application/json" } : {}),
       ...(token   ? { Authorization: `Bearer_${token}` }   : {}),
     },

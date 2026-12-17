@@ -33,9 +33,9 @@ const SNAP = {
 function routingMock(overrides: Record<string, unknown> = {}) {
   return async (method: string, urlPath: string, _body?: unknown, _token?: string | null): Promise<unknown> => {
     if (urlPath in overrides) return overrides[urlPath];
-    if (urlPath === "/userlogin")                    return LOGIN_OK;
-    if (urlPath === "/device/list_device_all_type")  return DEVICE_LIST;
-    if (urlPath === "/device/get_device_snapshot")   return SNAP;
+    if (urlPath === "/app/base/userlogin")                    return LOGIN_OK;
+    if (urlPath === "/app/device/list_device_all_type")  return DEVICE_LIST;
+    if (urlPath === "/app/device/get_device_snapshot")   return SNAP;
     throw new Error(`Unexpected URL: ${urlPath}`);
   };
 }
@@ -87,7 +87,7 @@ test("getBatteries stamps reportSeenAt and keeps it while dataTime does not chan
   let dataTime = "2026-06-30 12:00:00";
   const client = new FelicityClient({
     user: "u", pass: "p", ttl: 0,
-    _fetch: async (m, path) => path === "/device/get_device_snapshot"
+    _fetch: async (m, path) => path === "/app/device/get_device_snapshot"
       ? { ...SNAP, data: { ...SNAP.data, dataTimeStr: dataTime } }
       : routingMock()(m, path),
   });
@@ -120,19 +120,19 @@ test("getBattery returns null for unknown id", async () => {
 });
 
 test("getBatteries throws on login failure", async () => {
-  const client = makeClient({ "/userlogin": { code: 401, message: "Unauthorized" } });
+  const client = makeClient({ "/app/base/userlogin": { code: 401, message: "Unauthorized" } });
   await assert.rejects(() => client.getBatteries(), /login failed/i);
 });
 
 test("getBatteries throws on device list failure", async () => {
-  const client = makeClient({ "/device/list_device_all_type": { code: 500, message: "Server error" } });
+  const client = makeClient({ "/app/device/list_device_all_type": { code: 500, message: "Server error" } });
   await assert.rejects(() => client.getBatteries(), /Device list failed/i);
 });
 
 test("token is reused within expiry window", async () => {
   let loginCalls = 0;
   const fetch = async (m: string, path: string, body?: unknown) => {
-    if (path === "/userlogin") { loginCalls++; return LOGIN_OK; }
+    if (path === "/app/base/userlogin") { loginCalls++; return LOGIN_OK; }
     return routingMock()(m, path, body);
   };
   const client = new FelicityClient({ user: "u", pass: "p", _fetch: fetch });
@@ -151,7 +151,7 @@ test("non-BP devices are filtered out", async () => {
       ],
     },
   };
-  const client = makeClient({ "/device/list_device_all_type": mixedDevices });
+  const client = makeClient({ "/app/device/list_device_all_type": mixedDevices });
   const { batteries } = await client.getBatteries();
   assert.equal(batteries.length, 1);
   assert.equal(batteries[0].alias, "Bat1");
@@ -191,4 +191,51 @@ test("apiHost falls back to FELICITY_API_HOST, then the default host", async () 
 
 test("invalid apiHost fails fast in the constructor", () => {
   assert.throws(() => new FelicityClient({ user: "u", pass: "p", apiHost: "http://insecure.example.com" }), /only https/);
+});
+
+// ── Fsolar app 4.x protocol (December 2026 server upgrade) ──────────────────────
+
+type SeenCall = { path: string; baseUrl?: string; headers?: Record<string, string>; body?: unknown };
+function recordingFetch(seen: SeenCall[], login: (baseUrl?: string) => unknown = () => LOGIN_OK) {
+  return async (m: string, path: string, body?: unknown, _t?: string | null, baseUrl?: string, headers?: Record<string, string>) => {
+    seen.push({ path, baseUrl, headers, body });
+    return path === "/app/base/userlogin" ? login(baseUrl) : routingMock()(m, path, body);
+  };
+}
+
+test("every request carries the app headers and the login sends the app version", async () => {
+  const seen: SeenCall[] = [];
+  await new FelicityClient({ user: "u", pass: "p", apiHost: "shine-api.example.com", _fetch: recordingFetch(seen) }).getBatteries();
+  for (const c of seen) {
+    assert.equal(c.headers?.source, "ANDROID");
+    assert.equal(c.headers?.Node, "INT");
+    assert.match(c.headers?.version ?? "", /^\d+\.\d+\.\d+$/);
+  }
+  const login = seen.find((c) => c.path === "/app/base/userlogin");
+  assert.equal((login?.body as { version?: string }).version, login?.headers?.version);
+});
+
+test("the European host sends Node EU", async () => {
+  const seen: SeenCall[] = [];
+  await new FelicityClient({ user: "u", pass: "p", apiHost: "shine-api-eu.felicitysolar.com", _fetch: recordingFetch(seen) }).getBatteries();
+  assert.ok(seen.every((c) => c.headers?.Node === "EU"));
+});
+
+test("an account moved to the European site switches to the EU host and retries", async () => {
+  const seen: SeenCall[] = [];
+  const login = (baseUrl?: string) => baseUrl === "https://shine-api-eu.felicitysolar.com"
+    ? LOGIN_OK
+    : { code: 500, message: "Due to an upgrade of the Fsolar server, you have been granted access to exclusive European site services." };
+  const { batteries } = await new FelicityClient({ user: "u", pass: "p", apiHost: "shine-api.example.com", _fetch: recordingFetch(seen, login) }).getBatteries();
+  assert.equal(batteries.length, 2);
+  const data = seen.filter((c) => c.path !== "/app/base/userlogin");
+  assert.ok(data.every((c) => c.baseUrl === "https://shine-api-eu.felicitysolar.com" && c.headers?.Node === "EU"));
+});
+
+test("other login failures do not switch host", async () => {
+  const seen: SeenCall[] = [];
+  const client = new FelicityClient({ user: "u", pass: "p", apiHost: "shine-api.example.com",
+    _fetch: recordingFetch(seen, () => ({ code: 401, message: "Wrong password" })) });
+  await assert.rejects(() => client.getBatteries(), /Wrong password/);
+  assert.ok(seen.every((c) => c.baseUrl === "https://shine-api.example.com"));
 });

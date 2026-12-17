@@ -805,7 +805,7 @@ The `alert` event is diff-based: it fires immediately when a new alert code appe
 | `FELICITY_PASS` | Cloud / hybrid | — | Felicity Solar account password |
 | `FELICITY_LOCAL_HOSTS` | Local / hybrid | — | Battery Wi-Fi dongles to read on the LAN: comma-separated `[alias@]host[:port]`, e.g. `pack-a@192.0.2.10,pack-b@192.0.2.11`. Port defaults to `53970`. See [Local mode](#local-mode-lan) |
 | `FELICITY_SOURCE` | No | derived | `cloud`, `local` or `hybrid`. Unset: `cloud` without `FELICITY_LOCAL_HOSTS`, `hybrid` with hosts and credentials, `local` with hosts only |
-| `FELICITY_API_HOST` | No | international Shine API host | Felicity cloud API host for your region (bare hostname or `https://` URL). Login and all data calls use this host; plain `http`, paths and embedded credentials are rejected at startup |
+| `FELICITY_API_HOST` | No | international Shine API host | Felicity cloud API host for your region (bare hostname or `https://` URL), e.g. `shine-api-eu.felicitysolar.com` for accounts on the European site. Login and all data calls use this host; plain `http`, paths and embedded credentials are rejected at startup. An account the cloud reports as moved to the European site is switched to the EU host automatically |
 | `FELICITY_PORT` | No | `3010` | HTTP server port |
 | `FELICITY_API_KEY` | No | — | If set, all REST + MCP SSE requests must supply `Authorization: Bearer <key>` or `X-API-Key: <key>` |
 | `FELICITY_CORS_ORIGIN` | No | localhost origins only | Allowed CORS origin. Set to `*` to open fully, or an explicit origin to lock down |

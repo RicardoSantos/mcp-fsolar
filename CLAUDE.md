@@ -170,7 +170,7 @@ throw new AppError("not found", 404);
 | `FELICITY_LOCAL_HOSTS` | — | Battery Wi-Fi dongles on the LAN, `[alias@]host[:port],…` (TCP 53970); parsed by `parseLocalHosts()` |
 | `FELICITY_SOURCE` | derived | `cloud` / `local` / `hybrid`; resolved by `resolveSource()` |
 | `FELICITY_API_KEY` | — | Bearer token for the REST API (optional) |
-| `FELICITY_API_HOST` | international Shine API host | Felicity cloud API host (regional node); hostname or `https://` URL, validated by `resolveApiBaseUrl()` |
+| `FELICITY_API_HOST` | international Shine API host | Felicity cloud API host (regional node, e.g. `shine-api-eu.felicitysolar.com`); hostname or `https://` URL, validated by `resolveApiBaseUrl()`. The `Node` header (`INT`/`EU`) follows the host (`apiNodeFor()`); an account the cloud reports as moved to the European site is switched to `EU_API_HOST` automatically |
 | `FELICITY_PORT` | `3010` | HTTP listen port |
 | `FELICITY_RATE_LIMIT` | `60` | Requests per minute per IP (`0` = disabled) |
 | `FELICITY_MODE` | auto | `http` forces HTTP mode; `stdio` forces stdio |

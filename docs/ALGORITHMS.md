@@ -603,6 +603,7 @@ All POST request bodies are limited to **64 KiB** (`MAX_BODY_SIZE = 65536`). Req
 |---|---|
 | `FELICITY_USER` | Felicity account email (required for `cloud` / `hybrid`) |
 | `FELICITY_PASS` | Felicity account password (RSA-encrypted before transmission; required for `cloud` / `hybrid`) |
+| `FELICITY_API_HOST` | Cloud API host for your region (default: international node). Accounts moved to the European site are switched to `shine-api-eu.felicitysolar.com` automatically |
 | `FELICITY_LOCAL_HOSTS` | Battery Wi-Fi dongles, `[alias@]host[:port],…` (port `53970`) |
 | `FELICITY_SOURCE` | `cloud` / `local` / `hybrid`. Unset: `cloud` without hosts, `hybrid` with hosts + credentials, `local` with hosts only |
 

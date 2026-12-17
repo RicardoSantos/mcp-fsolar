@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { RSA_PUB, TOKEN_TTL_MS, felicityRequest, resolveApiBaseUrl }           from "./http";
+import { RSA_PUB, TOKEN_TTL_MS, APP_VERSION, EU_API_HOST, apiNodeFor, felicityRequest, resolveApiBaseUrl } from "./http";
 import { snapshotStore as _defaultSnapshotStore,
          dailySnapshotStore as _defaultDailySnapshotStore,
          type BatterySnapshot }                                                from "./store";
@@ -59,6 +59,10 @@ export interface FelicityClientOptions {
 
 /** In hybrid mode the cloud only adds names and counters; it changes every 5 min at most. */
 const HYBRID_CLOUD_REFRESH_MS = 60_000;
+/** Fsolar app API paths (moved under /app in the December 2026 server upgrade). */
+const LOGIN_PATH = "/app/base/userlogin";
+/** Login refusal for accounts moved to the European site. */
+const EU_SITE_RE = /european site/i;
 /** Firmware versions are re-read from each dongle this often. */
 const LOCAL_BASIC_REFRESH_MS  = 10 * 60_000;
 
@@ -116,7 +120,14 @@ export class FelicityClient {
     const encPass = crypto
       .publicEncrypt({ key: RSA_PUB, padding: crypto.constants.RSA_PKCS1_PADDING }, Buffer.from(this._pass))
       .toString("base64");
-    const resp = await this._fetch("POST", "/userlogin", { userName: this._user, password: encPass, version: "1.0" }, null, this._baseUrl) as ApiResponse;
+    const body = { userName: this._user, password: encPass, version: APP_VERSION };
+    let resp = await this._fetch("POST", LOGIN_PATH, body, null, this._baseUrl, this._headers()) as ApiResponse;
+    // Accounts moved to the European site are refused on the international one: switch and retry once.
+    if (resp.code !== 200 && EU_SITE_RE.test(String(resp.message ?? "")) && apiNodeFor(this._baseUrl) !== "EU") {
+      logger.warn("Felicity account is on the European site; switching API host", { host: EU_API_HOST });
+      this._baseUrl = resolveApiBaseUrl(EU_API_HOST);
+      resp = await this._fetch("POST", LOGIN_PATH, body, null, this._baseUrl, this._headers()) as ApiResponse;
+    }
     if (resp.code !== 200) throw new Error(`Felicity login failed: ${resp.message ?? resp.code}`);
     const data = resp.data as Record<string, unknown> | null | undefined;
     const raw  = (data as Record<string, unknown> | null)?.token
@@ -125,6 +136,11 @@ export class FelicityClient {
     this._token       = String(raw).replace(/^Bearer_/, "");
     this._tokenExpiry = Date.now() + TOKEN_TTL_MS;
     return this._token;
+  }
+
+  /** Headers the Fsolar app sends with every request (required since the 2026 server upgrade). */
+  private _headers(): Record<string, string> {
+    return { source: "ANDROID", version: APP_VERSION, Node: apiNodeFor(this._baseUrl), lang: "en_US" };
   }
 
   // ── Fetch ─────────────────────────────────────────────────────────────────
@@ -238,7 +254,7 @@ export class FelicityClient {
       let authFailed   = false;
 
       while (true) {
-        const devResp = await this._fetch("POST", "/device/list_device_all_type", { pageNum, pageSize: PAGE_SIZE }, token, this._baseUrl) as ApiResponse;
+        const devResp = await this._fetch("POST", "/app/device/list_device_all_type", { pageNum, pageSize: PAGE_SIZE }, token, this._baseUrl, this._headers()) as ApiResponse;
 
         if (devResp.code !== 200) {
           if (!retried && (devResp.code === 401 || devResp.code === 403 || /token|auth|expired/i.test(devResp.message ?? ""))) {
@@ -264,8 +280,8 @@ export class FelicityClient {
 
       const batteries = await Promise.all(
         devices.map(async (dev) => {
-          const snap = await this._fetch("POST", "/device/get_device_snapshot",
-            { deviceSn: dev.deviceSn, deviceType: BATTERY_DEVICE_TYPE, dateStr }, token, this._baseUrl) as ApiResponse;
+          const snap = await this._fetch("POST", "/app/device/get_device_snapshot",
+            { deviceSn: dev.deviceSn, deviceType: BATTERY_DEVICE_TYPE, dateStr }, token, this._baseUrl, this._headers()) as ApiResponse;
           if (snap.code !== 200) throw new Error(`Snapshot failed for ${dev.deviceSn}: ${snap.message ?? snap.code}`);
           return buildBattery(dev, snap.data as Record<string, unknown>);
         })

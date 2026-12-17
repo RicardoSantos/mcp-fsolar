@@ -7,6 +7,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.5.1] — 2026-12-17
+
+### Fixed
+- Cloud login works again after Felicity's December 2026 server upgrade. Requests now use the Fsolar app 4.x API paths (`/app/base/userlogin`, `/app/device/...`) and headers (`source`, `version`, `Node`, `lang`); before, every login failed with "please update your app to the latest version".
+- Accounts that Felicity moved to the European site are switched to `shine-api-eu.felicitysolar.com` automatically (region header `Node: EU`) when the international site refuses them.
+
+### Added
+- `apiNodeFor()`, `EU_API_HOST` and `APP_VERSION` exports; `felicityRequest()` takes optional extra headers.
+
 ## [1.5.0] — 2026-12-16
 
 ### Added

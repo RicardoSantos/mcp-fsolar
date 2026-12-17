@@ -873,7 +873,7 @@ Formulas, thresholds, hook event conditions, and snapshot behaviour: [docs/ALGOR
 
 ## How it works
 
-The Felicity cloud API requires passwords to be RSA-encrypted (public key extracted from the Android APK). The client handles login, token refresh, and caching automatically. In `local` / `hybrid` mode it also queries each battery's Wi-Fi dongle over TCP with read-only commands (field mapping: [docs/ALGORITHMS.md](./docs/ALGORITHMS.md#local-dongle-mapping-buildlocalbattery)). A background poller keeps data fresh so MCP tool calls and REST requests are instant.
+The Felicity cloud API requires passwords to be RSA-encrypted (with the same public key the official app uses). The client handles login, token refresh, and caching automatically. In `local` / `hybrid` mode it also queries each battery's Wi-Fi dongle over TCP with read-only commands (field mapping: [docs/ALGORITHMS.md](./docs/ALGORITHMS.md#local-dongle-mapping-buildlocalbattery)). A background poller keeps data fresh so MCP tool calls and REST requests are instant.
 
 ## Setup from source
 
@@ -889,6 +889,14 @@ node dist/server.js
 ```bash
 node probe.js          # dump raw API responses for every device
 ```
+
+## Disclaimer
+
+This is an independent, unofficial project. It is not affiliated with, endorsed by or supported by Felicity Solar. "Felicity Solar", "Fsolar" and related names are trademarks of their respective owners.
+
+It exists for interoperability: each user reads **their own** battery data, with their own Felicity account and their own devices, through the same requests the official app makes. It only reads data; it never changes device or account settings.
+
+It is provided as is, without warranty (see the license). Felicity can change its cloud service or devices at any time, which may break this software. Use it at your own risk and in line with Felicity's terms of service.
 
 ## License
 

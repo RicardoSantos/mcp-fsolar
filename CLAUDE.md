@@ -53,6 +53,7 @@ src/
   store.ts         SnapshotStore, BatterySnapshotStore, DailySnapshotStore
   battery.ts       buildBattery — raw Felicity API → typed Battery
   local.ts         LAN dongle reader (TCP 53970, read-only commands) → typed Battery; source selection
+  reading-check.ts Whether a dongle's reading can be true: impossible values, SOC jumps, which report is later
   cache.ts         MemoryCacheAdapter, CacheAdapter interface
 test/
   cache.test.ts      MemoryCacheAdapter unit tests
@@ -70,6 +71,7 @@ test/
   state.test.ts      startPoller, readState, snapshotEmitter unit tests
   soc.test.ts        ocvSoc, computeSocEstimates (confidence, peer drift)
   local.test.ts      host parsing, source selection, dongle protocol (fake server), local/hybrid client
+  reading-check.test.ts  impossible readings, SOC jumps, report times
   config.test.ts     environment variable parsing and validation
   security.test.ts   Live HTTP security suite (auth, CORS, SSRF, rate limiting, webhooks)
 ```

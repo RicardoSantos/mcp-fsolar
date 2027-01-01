@@ -40,6 +40,16 @@ export const COOLDOWN_PRUNE_MS        = 48 * 3_600_000; // ms — cooldown keys 
 
 export const ALERT_STALE_MIN = 30; // minutes — last BMS report older than this triggers stale_data alert
 
+// ── Reading checks ────────────────────────────────────────────────────────────
+// What a reading must not exceed to be believed; far outside any real fault level,
+// so that a real fault is always shown.
+
+export const READING_CELL_MIN_MV = 1_000; // mV — no LiFePO4 cell still in service is below this
+export const READING_CELL_MAX_MV = 5_000; // mV — nor above this
+export const SOC_JUMP_PCT        = 10;    // %  — SOC change between two readings that is never questioned
+export const SOC_MAX_PCT_PER_MIN = 2;     // %/min — added per minute between them; 1C is 1.67 %/min
+export const SOC_JUMP_CONFIRM_MS = 2 * 60_000; // ms — a larger change is believed once it lasts this long (BMS recalibration)
+
 // ── Battery lifecycle ─────────────────────────────────────────────────────────
 
 export const LFP_NOMINAL_CYCLES = 4000; // rated full-cycle count for LFP chemistry

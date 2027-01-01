@@ -505,6 +505,23 @@ This lets long-running analytics (e.g. battery lifetime, cycle tracking) read fr
 
 Not available locally: `batFullCount`, `batUnderVoltageCount` (`null`; `hybrid` takes them from the cloud) and `reportFreqSec` (`null`).
 
+### Reading checks
+
+`src/reading-check.ts` decides whether a dongle's reply can be true. One that cannot is logged (`local battery read failed`) and treated as no answer.
+
+| Check | Rejected when |
+|---|---|
+| Identity | no serial number (a blank reply) |
+| Pack | no pack voltage, or no cell voltages |
+| `soc` | missing, or outside 0–100 % |
+| `soh` | 0 or below |
+| Cell voltage | outside 1–5 V (`READING_CELL_MIN_MV` / `READING_CELL_MAX_MV`) while the BMS reports no fault or warning |
+| SOC jump | more than `10 % + 2 % × minutes` away from the last reading (`SOC_JUMP_PCT`, `SOC_MAX_PCT_PER_MIN`), until it has lasted 2 minutes (`SOC_JUMP_CONFIRM_MS`) |
+
+The limits are far outside any alert threshold, so a worn, empty or unbalanced battery is always shown.
+
+Without a usable answer the battery keeps its last reading. In `hybrid` mode the cloud's reading replaces it only when its `dataTime` is later: both are written in the plant's time zone. These checks apply to the dongles only; cloud readings are mapped as they come.
+
 ---
 
 ## Security

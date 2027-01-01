@@ -42,9 +42,12 @@ export { FelicityClient,
 export { resolveApiBaseUrl, apiNodeFor, EU_API_HOST, APP_VERSION } from "./src/http";
 
 // Local (LAN) dongle source
-export { parseLocalHosts, resolveSource, queryDongle, buildLocalBattery,
+export { parseLocalHosts, resolveSource, queryDongle, buildLocalBattery, localReadingProblem,
          LOCAL_COMMANDS, LOCAL_PORT, LOCAL_KNOWN_MODELS, LOCAL_POLL_MS_DEFAULT,
          type LocalHost, type LocalCommand, type DataSource } from "./src/local";
+
+// Reading checks
+export { readingProblem, isSocJump, isLaterReport } from "./src/reading-check";
 
 // SOC estimates (voltage / peer based — alongside, never replacing, the BMS SOC)
 export { computeSocEstimates, ocvSoc, LFP_OCV_CURVE, SocConfidence,

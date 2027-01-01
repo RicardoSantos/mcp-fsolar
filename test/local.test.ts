@@ -1,7 +1,7 @@
 import { test, describe } from "node:test";
 import assert              from "node:assert/strict";
 import net                 from "net";
-import { parseLocalHosts, resolveSource, queryDongle, buildLocalBattery,
+import { parseLocalHosts, resolveSource, queryDongle, buildLocalBattery, localReadingProblem,
          LOCAL_COMMANDS, LOCAL_PORT, type LocalCommand } from "../src/local";
 import { FelicityClient }   from "../src/client";
 import { ChargingState }    from "../src/enums";
@@ -135,6 +135,13 @@ describe("buildLocalBattery", () => {
   });
 });
 
+describe("localReadingProblem", () => {
+  const problem = (real: Record<string, unknown>) => localReadingProblem(real, buildLocalBattery(real));
+  test("a real reply has none", () => assert.equal(problem(REAL), null));
+  test("empty reply", () => assert.equal(problem({}), "no serial number"));
+  test("a missing SOC is not 0 %", () => assert.equal(problem({ ...REAL, BatsocList: [[65535, 1000, 350000]] }), "no SOC"));
+});
+
 describe("queryDongle", () => {
   // A fake dongle: answers each known command in two chunks and expects "." after each reply.
   function fakeDongle(): Promise<{ port: number; received: string[]; close(): void }> {
@@ -223,7 +230,7 @@ describe("FelicityClient local and hybrid sources", () => {
   });
 
   // Minimal cloud stub: login, device list and one snapshot per battery.
-  function cloudFetch(devices: { sn: string; alias: string }[], opts: { fail?: () => boolean } = {}) {
+  function cloudFetch(devices: { sn: string; alias: string }[], opts: { fail?: () => boolean; reportedAt?: () => string } = {}) {
     return async (_m: string, path: string, body: Record<string, unknown>) => {
       if (opts.fail?.()) throw new Error("cloud down");
       if (path === "/app/base/userlogin") return { code: 200, data: { token: "t" } };
@@ -231,7 +238,7 @@ describe("FelicityClient local and hybrid sources", () => {
         return { code: 200, data: { dataList: devices.map((d) => ({ deviceSn: d.sn, alias: d.alias, deviceType: "BP", deviceModel: "FLB48314TG1-H", bpVersion: "204" })) } };
       }
       const sn = body.deviceSn as string;
-      return { code: 200, data: { battSoc: "12", battVolt: "50.0", battCurr: "0", bmsVoltageList: [], ratedEnergy: "16", battCapacity: "314", loopCount: 99, batFullCount: "7", dataTimeStr: `old-${sn}` } };
+      return { code: 200, data: { battSoc: "12", battVolt: "50.0", battCurr: "0", bmsVoltageList: [], ratedEnergy: "16", battCapacity: "314", loopCount: 99, batFullCount: "7", dataTimeStr: opts.reportedAt?.() ?? `old-${sn}` } };
     };
   }
 
@@ -264,4 +271,93 @@ describe("FelicityClient local and hybrid sources", () => {
     assert.equal(batteries[0].alias, "pack-a");
     assert.equal(batteries[0].soc, 30);
   });
+
+  // ── Readings that cannot be true ──
+
+  /** Runs `fn` with a clock that only moves when told to. */
+  async function withClock(fn: (pass: (ms: number) => void) => Promise<void>): Promise<void> {
+    const real = Date.now;
+    let now = real();
+    Date.now = () => now;
+    try { await fn((ms) => { now += ms; }); } finally { Date.now = real; }
+  }
+  /** What a dongle sends in its bad minute, as seen from the alerts it caused: no serial number, SOC 0 and SOH 0. */
+  const BLANK = { ...REAL, DevSN: "", BattList: [[0, 65535], [0, -1]], BatsocList: [[0, 0, 0]], BatcelList: [Array(16).fill(0), []] };
+  /** A dongle whose answer can be changed: a SOC in %, "empty", "blank" or "down". */
+  function dongle(sn: string) {
+    const d = { says: 85 as number | "empty" | "blank" | "down" };
+    const query: Query = async (_h, _p, cmds) => {
+      if (d.says === "down")  throw new Error("down");
+      if (d.says === "empty") return cmds.map(() => ({}));
+      if (d.says === "blank") return cmds.map((c) => c === LOCAL_COMMANDS.REAL ? BLANK : {});
+      const soc = d.says * 100;
+      return cmds.map((c) => c === LOCAL_COMMANDS.REAL ? { ...REAL, DevSN: sn, BatsocList: [[soc, 1000, 350000]] } : c === LOCAL_COMMANDS.DATE ? DATE : BASIC);
+    };
+    return { d, query };
+  }
+  const POLL = 30_000;
+
+  for (const says of ["empty", "blank", "down"] as const) {
+    test(`hybrid: a dongle that is ${says} keeps its last reading while the cloud's is older`, () => withClock(async (pass) => {
+      const { d, query } = dongle("SN1");
+      const client = new FelicityClient({
+        user: "u", pass: "p", localHosts: "Bat1@10.0.0.2", ttl: 0, _localQuery: query,
+        _fetch: cloudFetch([{ sn: "SN1", alias: "Bat1" }], { reportedAt: () => "2026-12-14 09:00:00" }) as never, ...stores(),
+      });
+      await client.getBatteries();
+      d.says = says; pass(POLL);
+      const { batteries } = await client.getBatteries();
+      assert.deepEqual(batteries.map((b) => [b.sn, b.alias, b.soc]), [["SN1", "Bat1", 85]]);
+      assert.equal(batteries[0].bmsFirmware, "204");
+    }));
+  }
+
+  test("hybrid: the cloud takes over once its report is the later one", () => withClock(async (pass) => {
+    const { d, query } = dongle("SN1");
+    let reportedAt = "2026-12-16 11:10:00";   // the dongle's reading is of 11:11:12
+    const client = new FelicityClient({
+      user: "u", pass: "p", localHosts: "Bat1@10.0.0.2", ttl: 0, _localQuery: query,
+      _fetch: cloudFetch([{ sn: "SN1", alias: "Bat1" }], { reportedAt: () => reportedAt }) as never, ...stores(),
+    });
+    await client.getBatteries();
+    d.says = "down"; pass(2 * 60_000);
+    assert.equal((await client.getBatteries()).batteries[0].soc, 85);
+    reportedAt = "2026-12-16 11:15:00"; pass(2 * 60_000);
+    assert.deepEqual((await client.getBatteries()).batteries.map((b) => b.soc), [12]);
+  }));
+
+  test("an empty answer before any good one is not a battery", async () => {
+    const { d, query } = dongle("SN1");
+    d.says = "empty";
+    const local = new FelicityClient({ localHosts: "10.0.0.2", ttl: 0, _localQuery: query, ...stores() });
+    await assert.rejects(local.getBatteries(), /no serial number/);
+    const hybrid = new FelicityClient({
+      user: "u", pass: "p", localHosts: "10.0.0.2", ttl: 0, _localQuery: query,
+      _fetch: cloudFetch([{ sn: "SN1", alias: "Bat1" }]) as never, ...stores(),
+    });
+    assert.deepEqual((await hybrid.getBatteries()).batteries.map((b) => b.sn), ["SN1"]);
+  });
+
+  test("a SOC jump is believed only once it lasts", () => withClock(async (pass) => {
+    const { d, query } = dongle("SN1");
+    const client = new FelicityClient({ localHosts: "10.0.0.2", ttl: 0, _localQuery: query, ...stores() });
+    const soc = async () => { pass(POLL); return (await client.getBatteries()).batteries[0].soc; };
+    assert.equal(await soc(), 85);
+    d.says = 0;  assert.equal(await soc(), 85);
+    d.says = 84; assert.equal(await soc(), 84);     // it was a glitch
+    d.says = 60; assert.equal(await soc(), 84);     // the BMS corrected its count: shown after 2 min
+    assert.equal(await soc(), 84);
+    assert.equal(await soc(), 84);
+    assert.equal(await soc(), 84);
+    assert.equal(await soc(), 60);
+  }));
+
+  test("a battery back after hours is not taken for a jump", () => withClock(async (pass) => {
+    const { d, query } = dongle("SN1");
+    const client = new FelicityClient({ localHosts: "10.0.0.2", ttl: 0, _localQuery: query, ...stores() });
+    await client.getBatteries();
+    d.says = "down"; pass(3 * 3_600_000); await client.getBatteries();
+    d.says = 30; pass(POLL);
+    assert.equal((await client.getBatteries()).batteries[0].soc, 30);
+  }));
 });

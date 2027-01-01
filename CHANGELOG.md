@@ -7,7 +7,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+- Now and then a dongle answers for up to a minute with a blank reply (no serial number, zeros), which became a battery with no serial number at 0 % SOC and 0 % SOH, with false `soh_warn`, `offline` and `online` events. Replies that cannot be true (blank, no SOC, impossible SOC, SOH or cell voltages) now count as no answer.
+- `hybrid`: a battery whose dongle does not answer keeps its last reading until the cloud has a later one. Before, the cloud's reading was shown at once, however old (seen in the wild: 36 % from two days earlier for a battery at 85 %).
+
 ### Added
+- An SOC that changes faster than a battery can charge or discharge is shown only once it has lasted 2 minutes.
+- Library exports `readingProblem()`, `localReadingProblem()`, `isSocJump()` and `isLaterReport()`.
 - `Battery.isHeating` (optional) and the `BMS_HEATING_BIT` export: bit 14 of the BMS state register, set while the pack's heater is on. Read from both the cloud and the local dongles.
 
 ### Changed

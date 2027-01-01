@@ -830,7 +830,7 @@ Each Felicity battery has a Wi-Fi dongle that answers on TCP port `53970` of you
 |---|---|
 | `cloud` (default) | Felicity cloud only — unchanged behaviour |
 | `local` | The dongles only. No cloud account needed. Alias defaults to the serial number unless set in `FELICITY_LOCAL_HOSTS` |
-| `hybrid` | Live values from the dongles; alias, exact model, rated energy and counters only the cloud has, from the cloud (refreshed every 60 s). A battery whose dongle does not answer is taken from the cloud. If the cloud fails, local data keeps flowing |
+| `hybrid` | Live values from the dongles; alias, exact model, rated energy and counters only the cloud has, from the cloud (refreshed every 60 s). A battery whose dongle does not answer keeps its last reading until the cloud has a later one. If the cloud fails, local data keeps flowing |
 
 ```bash
 FELICITY_LOCAL_HOSTS=pack-a@192.0.2.10,pack-b@192.0.2.11,pack-c@192.0.2.12 npx fsolar-mcp
@@ -839,7 +839,8 @@ FELICITY_LOCAL_HOSTS=pack-a@192.0.2.10,pack-b@192.0.2.11,pack-c@192.0.2.12 npx f
 - **Finding the dongles:** look in your router's DHCP leases for hostnames `FLS_BL602-…`, or for the battery serial numbers. Give them fixed leases.
 - **Same `Battery` shape:** every tool, REST route, alert and webhook works unchanged. Local-only data: `bmsState` is the BMS state register (`Bstate`); `warningCount` counts the active warning bits. `batFullCount` / `batUnderVoltageCount` are only available from the cloud (`hybrid`). `reportFreqSec` is `null`.
 - **Models:** field mapping verified on the FLB48314TG1(-H). Other Felicity batteries that speak the same protocol are read with the same mapping; their model shows as `Felicity <Type>/<SubType>` and `capacityAh` is the BMS capacity class, which can be larger than the nameplate (e.g. 350 Ah for a 314 Ah pack). Use `hybrid` to get the cloud's nameplate values.
-- **A dongle that stops answering** keeps its last reading in `local` mode; its report time stops moving, so the `stale_data` alert fires.
+- **A dongle that stops answering** keeps its last reading (in `hybrid` mode, until the cloud has a later one); its report time stops moving, so the `stale_data` alert fires after 30 minutes.
+- **Readings that cannot be true** count as no answer: a blank reply (the dongles send them now and then, for up to a minute), no SOC, or an SOC, SOH or cell voltage that no battery can have. An SOC that changes faster than the battery can charge or discharge is shown only once it has lasted 2 minutes. Details: [docs/ALGORITHMS.md](./docs/ALGORITHMS.md#reading-checks).
 - **One reader per dongle:** the dongles may handle only one client at a time. Don't point several programs at the same dongle — let this server read it and have other tools use its REST API or SSE stream.
 - **Read-only:** only the three read commands (`get dev real infor`, `get dev basice infor`, `get Date`) are ever sent.
 - **Security:** port `53970` has no authentication. Each battery also keeps its own Wi-Fi access point (default password `12345678`) even when joined to your network, and Felicity has confirmed it cannot be disabled. Anyone within Wi-Fi range of the batteries can read the same data.

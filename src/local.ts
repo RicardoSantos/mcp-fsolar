@@ -1,6 +1,7 @@
 import net from "net";
 import { ChargingState }                     from "./enums";
 import { buildModules, versionOrNull, TEMP_SENTINEL_MAX_C } from "./battery";
+import { readingProblem }                     from "./reading-check";
 import type { Battery }                      from "./battery";
 
 // ── Local Wi-Fi dongle protocol ───────────────────────────────────────────────
@@ -280,4 +281,12 @@ export function buildLocalBattery(
     isBalancing:          bstate != null && (bstate & BSTATE_BALANCING) !== 0,
     isHeating:            bstate != null && (bstate & BSTATE_HEATING) !== 0,
   };
+}
+
+/**
+ * Why a dongle's reply cannot be used as a reading, or null when it can.
+ * `battery` is what `buildLocalBattery()` made of `real`, where a missing SOC is 0.
+ */
+export function localReadingProblem(real: Record<string, unknown>, battery: Battery): string | null {
+  return readingProblem(battery) ?? (at(real, "BatsocList", 0, 0) == null ? "no SOC" : null);
 }

@@ -5,7 +5,10 @@ import { snapshotStore as _defaultSnapshotStore,
          type BatterySnapshot }                                                from "./store";
 import { buildBattery, BATTERY_DEVICE_TYPE }                                   from "./battery";
 import { MemoryCacheAdapter, type CacheAdapter }                               from "./cache";
-import { LOCAL_COMMANDS, buildLocalBattery, parseLocalHosts, queryDongle,
+import { SOC_JUMP_CONFIRM_MS }                                                 from "./constants";
+import { isLaterReport, isSocJump }                                            from "./reading-check";
+import { LOCAL_COMMANDS, buildLocalBattery, localReadingProblem,
+         parseLocalHosts, queryDongle,
          type DataSource, type LocalCommand, type LocalHost }                  from "./local";
 import { logger }                                                              from "./logger";
 import type { Battery }                                                        from "./battery";
@@ -46,9 +49,9 @@ export interface FelicityClientOptions {
   /**
    * Where data comes from: `"cloud"` (default without localHosts), `"local"`
    * (dongles only, no cloud account) or `"hybrid"` (dongles for live data, the
-   * cloud for names/model/counters and for any battery whose dongle does not
-   * answer). Defaults to `"hybrid"` when both localHosts and credentials are
-   * given, `"local"` when only localHosts are.
+   * cloud for names/model/counters and, once its report is the later one, for
+   * any battery whose dongle does not answer). Defaults to `"hybrid"` when both
+   * localHosts and credentials are given, `"local"` when only localHosts are.
    */
   source?: DataSource;
   /** Internal: override HTTP transport (for testing). */
@@ -67,9 +70,20 @@ const EU_SITE_RE = /european site/i;
 const LOCAL_BASIC_REFRESH_MS  = 10 * 60_000;
 
 interface LocalState {
-  battery:  Battery | null;
-  basic:    Record<string, unknown> | null;
-  basicAt:  number;
+  /** Last reading that was believed, and when it was read. */
+  battery:   Battery | null;
+  readAt:    number;
+  /** Since when the dongle reports a SOC too far from that reading; null when it does not. */
+  jumpSince: number | null;
+  basic:     Record<string, unknown> | null;
+  basicAt:   number;
+}
+
+/** One round of the dongles: what they answered now, and the last reading of those that did not. */
+interface LocalRead {
+  fresh:  Battery[];
+  held:   Battery[];
+  errors: string[];
 }
 
 interface ApiResponse {
@@ -149,7 +163,7 @@ export class FelicityClient {
   get source(): DataSource { return this._source; }
 
   private async _fetchAll(): Promise<Battery[]> {
-    if (this._source === "local")  return this._sorted(await this._fetchLocal(true));
+    if (this._source === "local")  return this._sorted(await this._fetchLocal());
     if (this._source === "hybrid") return this._sorted(await this._fetchHybrid());
     return this._fetchCloud();
   }
@@ -162,34 +176,63 @@ export class FelicityClient {
 
   private _localKey(h: LocalHost): string { return `${h.host}:${h.port}`; }
 
-  /**
-   * Reads every dongle. A dongle that does not answer keeps its last reading when
-   * `keepLast` is set: its report time then stops moving, so stale-data detection
-   * (reportSeenAt) flags it. Throws only when no dongle has ever answered.
-   */
-  private async _fetchLocal(keepLast: boolean): Promise<Battery[]> {
-    const errors: string[] = [];
-    const results = await Promise.all(this._localHosts.map(async (h): Promise<Battery | null> => {
+  private _localState(key: string): LocalState {
+    let state = this._local.get(key);
+    if (!state) this._local.set(key, state = { battery: null, readAt: 0, jumpSince: null, basic: null, basicAt: 0 });
+    return state;
+  }
+
+  /** Reads one dongle. Throws when it does not answer or when its answer cannot be true. */
+  private async _readDongle(h: LocalHost, state: LocalState): Promise<Battery> {
+    const wantBasic = Date.now() - state.basicAt >= LOCAL_BASIC_REFRESH_MS;
+    const cmds: LocalCommand[] = [LOCAL_COMMANDS.REAL, LOCAL_COMMANDS.DATE];
+    if (wantBasic) cmds.push(LOCAL_COMMANDS.BASIC);
+    const [real, date, newBasic] = await this._localQuery(h.host, h.port, cmds);
+    const basic   = newBasic ?? state.basic;
+    const battery = buildLocalBattery(real, { basic, date, alias: h.alias });
+    const now     = Date.now();
+
+    const problem = localReadingProblem(real, battery);
+    if (problem) throw new Error(`${this._localKey(h)} sent an unusable reading: ${problem}`);
+
+    if (state.battery && isSocJump(state.battery, battery, now - state.readAt)) {
+      state.jumpSince ??= now;
+      if (now - state.jumpSince < SOC_JUMP_CONFIRM_MS) {
+        throw new Error(`${this._localKey(h)} SOC went from ${state.battery.soc} to ${battery.soc} %: not believed until it lasts`);
+      }
+    }
+    if (newBasic) { state.basic = newBasic; state.basicAt = now; }
+    state.battery   = battery;
+    state.readAt    = now;
+    state.jumpSince = null;
+    return battery;
+  }
+
+  private async _readDongles(): Promise<LocalRead> {
+    const read: LocalRead = { fresh: [], held: [], errors: [] };
+    await Promise.all(this._localHosts.map(async (h) => {
       const key   = this._localKey(h);
-      const state = this._local.get(key) ?? { battery: null, basic: null, basicAt: 0 };
-      const wantBasic = Date.now() - state.basicAt >= LOCAL_BASIC_REFRESH_MS;
-      const cmds: LocalCommand[] = [LOCAL_COMMANDS.REAL, LOCAL_COMMANDS.DATE];
-      if (wantBasic) cmds.push(LOCAL_COMMANDS.BASIC);
+      const state = this._localState(key);
       try {
-        const [real, date, basic] = await this._localQuery(h.host, h.port, cmds);
-        if (wantBasic && basic) { state.basic = basic; state.basicAt = Date.now(); }
-        state.battery = buildLocalBattery(real, { basic: state.basic, date, alias: h.alias });
-        this._local.set(key, state);
-        return state.battery;
+        read.fresh.push({ ...await this._readDongle(h, state) });
       } catch (err) {
-        errors.push((err as Error).message);
+        read.errors.push((err as Error).message);
         logger.warn("local battery read failed", { host: key, err: (err as Error).message });
-        return keepLast ? state.battery : null;
+        if (state.battery) read.held.push({ ...state.battery });
       }
     }));
-    const batteries = results.filter((b): b is Battery => b != null);
-    if (!batteries.length && keepLast) throw new Error(`No battery dongle answered: ${errors.join("; ")}`);
-    return batteries.map((b) => ({ ...b }));
+    return read;
+  }
+
+  /**
+   * A dongle that does not answer keeps its last reading: its report time then
+   * stops moving, so stale-data detection (reportSeenAt) flags it. Throws only
+   * when no dongle has ever answered.
+   */
+  private async _fetchLocal(): Promise<Battery[]> {
+    const { fresh, held, errors } = await this._readDongles();
+    if (!fresh.length && !held.length) throw new Error(`No battery dongle answered: ${errors.join("; ")}`);
+    return [...fresh, ...held];
   }
 
   // ── Hybrid ────────────────────────────────────────────────────────────────
@@ -207,17 +250,22 @@ export class FelicityClient {
 
   /**
    * Live values from the dongles; alias, model, capacity and the counters only
-   * the cloud has, from the cloud. A battery whose dongle does not answer is
-   * taken from the cloud as is.
+   * the cloud has, from the cloud. A battery whose dongle does not answer keeps
+   * its last reading until the cloud has a later one: the cloud can be minutes
+   * behind, or days when it stopped receiving.
    */
   private async _fetchHybrid(): Promise<Battery[]> {
-    const [local, cloud] = await Promise.all([this._fetchLocal(false), this._cloudForHybrid()]);
+    const [{ fresh, held }, cloud] = await Promise.all([this._readDongles(), this._cloudForHybrid()]);
+    const cloudBySn = new Map((cloud ?? []).map((b) => [b.sn, b]));
+    const local = [...fresh, ...held.filter((h) => {
+      const c = cloudBySn.get(h.sn);
+      return !c || !isLaterReport(c, h);
+    })];
     if (!local.length && !cloud) throw new Error("Neither the battery dongles nor the Felicity cloud answered");
     const aliasBySn = new Map(this._localHosts.flatMap((h) => {
       const sn = this._local.get(this._localKey(h))?.battery?.sn;
       return sn && h.alias ? [[sn, h.alias] as const] : [];
     }));
-    const cloudBySn = new Map((cloud ?? []).map((b) => [b.sn, b]));
     const merged = local.map((l): Battery => {
       const c = cloudBySn.get(l.sn);
       if (!c) return l;
